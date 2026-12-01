@@ -18,7 +18,19 @@ A focus timer and task tracker with a gate theme, built as a PWA. Hosted on GitH
 ## Conventions
 - Build DOM with `textContent` and never `innerHTML` with user data, to avoid XSS.
 - Design for the phone first and keep touch targets large. Respect `prefers-reduced-motion`.
-- After changing JS, run `node --check app.js`.
+- Tests live in `tests/` and run with `node --test` (Node's built-in runner plus the pre-installed Playwright; no packages to install in cloud sessions). Add or update a test whenever behaviour changes. Test data must be fictional.
+- Hooks in `.claude/settings.json` syntax-check edited JS files and run the test suite before Claude finishes a turn. A failing suite blocks the turn, so fix it rather than working around it.
+- Release with the `/ship` skill (`.claude/skills/ship/`): cache bump, tests, screenshots, then merge to `main` only after the user confirms. `node tests/screenshots.js <dir>` takes the review screenshots.
+
+## Running tests on your own computer
+The browser tests need Playwright, which is pre-installed in Claude cloud sessions (don't install it there). On your own computer, from the project folder:
+```bash
+npm install --no-save playwright
+```
+```bash
+npx playwright install chromium
+```
+Without Playwright, the test hook skips the suite instead of blocking.
 
 ## Running locally
 ```bash

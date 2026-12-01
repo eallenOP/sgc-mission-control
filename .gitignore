@@ -1,0 +1,5 @@
+# Local test-run marker written by the Stop hook
+.claude/.tests-passed
+# Personal Claude Code overrides
+.claude/settings.local.json
+node_modules/
