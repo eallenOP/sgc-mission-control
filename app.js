@@ -500,6 +500,38 @@ debriefDialog.addEventListener('close', () => {
 });
 
 /* ================================================================
+ * System alert panel (in-world replacement for alert() / confirm())
+ * ================================================================ */
+const alertDialog = document.getElementById('alert-dialog');
+const errorNumber = () => String(10000 + Math.floor(Math.random() * 90000));
+
+/**
+ * Show an alert panel. Resolves true when acknowledged, false when cancelled.
+ * opts: { title, sub, bar, meta, message, ok, cancel, tone: 'error' | 'notice' }
+ * cancel: omit for a single-button alert.
+ */
+function sysAlert(opts) {
+  const o = { tone: 'error', bar: 'Full system diagnostic report', ok: 'Acknowledge', ...opts };
+  alertDialog.classList.toggle('notice', o.tone === 'notice');
+  document.getElementById('alert-title').textContent = o.title;
+  document.getElementById('alert-sub').textContent = o.sub ?? '';
+  document.getElementById('alert-bar-text').textContent = o.bar;
+  document.getElementById('alert-meta').textContent = o.meta ?? '';
+  document.getElementById('alert-meta').hidden = !o.meta;
+  document.getElementById('alert-msg').textContent = o.message;
+  document.getElementById('alert-ok').textContent = o.ok;
+  const cancelBtn = document.getElementById('alert-cancel');
+  cancelBtn.textContent = o.cancel ?? '';
+  cancelBtn.hidden = !o.cancel;
+  alertDialog.returnValue = '';
+  return new Promise(resolve => {
+    alertDialog.addEventListener('close', () => resolve(alertDialog.returnValue === 'ok'), { once: true });
+    alertDialog.showModal();
+    document.getElementById(o.cancel ? 'alert-cancel' : 'alert-ok').focus();
+  });
+}
+
+/* ================================================================
  * Missions
  * ================================================================ */
 $('mission-form').addEventListener('submit', e => {
@@ -555,8 +587,17 @@ function missionItem(m) {
   } else {
     btn('Reopen', () => { m.done = null; save(); renderAll(); });
   }
-  btn('✕', () => {
-    if (confirm(`Scrub mission "${m.name}"?`)) {
+  btn('✕', async () => {
+    const ok = await sysAlert({
+      title: 'Scrub mission',
+      sub: `Mission file: ${m.name}`,
+      bar: 'Command authorisation required',
+      meta: `Clearance check: passed\nRecord number ${errorNumber()}`,
+      message: 'This mission and its briefing will be permanently removed from the active roster. Filed mission reports are kept.',
+      ok: 'Scrub',
+      cancel: 'Stand down',
+    });
+    if (ok) {
       state.missions = state.missions.filter(x => x !== m);
       save(); renderAll();
     }
@@ -656,8 +697,17 @@ function showView(name) {
 document.querySelectorAll('.tabbar button').forEach(b => b.addEventListener('click', () => showView(b.dataset.view)));
 
 dialBtn.addEventListener('click', dial);
-abortBtn.addEventListener('click', () => {
-  if (confirm('Close the wormhole early?')) closeWormhole(true);
+abortBtn.addEventListener('click', async () => {
+  const ok = await sysAlert({
+    title: 'Abort mission',
+    sub: 'Manual wormhole disengage requested',
+    bar: 'Off-world team status: in progress',
+    meta: `Time remaining: ${timerDisplay.textContent}\nEvent number ${errorNumber()}`,
+    message: 'Closing the wormhole now ends this focus session early. Sessions closed early are logged but earn no points.',
+    ok: 'Close wormhole',
+    cancel: 'Hold position',
+  });
+  if (ok) closeWormhole(true);
 });
 
 const soundToggle = $('sound-toggle');
@@ -684,13 +734,33 @@ $('import-input').addEventListener('change', async e => {
   try {
     const data = JSON.parse(await file.text());
     if (!Array.isArray(data.missions) || !Array.isArray(data.reports)) throw new Error('Not a Mission Control export');
-    if (!confirm('Replace all data on this device with the imported file?')) return;
+    const ok = await sysAlert({
+      title: 'Data transfer',
+      sub: `Source: ${file.name}`,
+      bar: 'Archive overwrite pending',
+      meta: `${data.missions.length} missions · ${data.reports.length} reports\nTransfer number ${errorNumber()}`,
+      message: 'All missions and reports on this device will be replaced with the contents of this file.',
+      ok: 'Overwrite',
+      cancel: 'Abort transfer',
+    });
+    if (!ok) return;
     state = { ...defaultState(), ...data, active: state.active };
     save();
     renderAll();
-    alert('Import complete.');
+    await sysAlert({
+      tone: 'notice',
+      title: 'Transfer complete',
+      sub: 'Archive synchronised',
+      bar: 'All systems nominal',
+      message: 'Mission data has been loaded onto this device.',
+    });
   } catch (err) {
-    alert(`Import failed: ${err.message}`);
+    await sysAlert({
+      title: 'System error',
+      sub: 'System error location: data archive',
+      meta: `Error number ${errorNumber()}`,
+      message: `The archive reported a non-response error (${err.message}). Check the file is a Mission Control export and retry.`,
+    });
   } finally {
     e.target.value = '';
   }

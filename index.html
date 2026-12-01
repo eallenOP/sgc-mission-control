@@ -132,6 +132,34 @@
     </form>
   </dialog>
 
+  <!-- System alert panel: replaces the browser's alert()/confirm() -->
+  <dialog id="alert-dialog" class="sys-alert" aria-labelledby="alert-title">
+    <form method="dialog">
+      <div class="alert-frame">
+        <div class="alert-head">
+          <span class="ladder" aria-hidden="true"></span>
+          <div class="alert-head-text">
+            <div class="alert-title" id="alert-title"></div>
+            <div class="alert-sub" id="alert-sub"></div>
+          </div>
+          <span class="ladder" aria-hidden="true"></span>
+        </div>
+        <div class="alert-bar">
+          <span id="alert-bar-text"></span>
+          <span class="alert-icon" aria-hidden="true"><i></i><i></i><b></b></span>
+        </div>
+      </div>
+      <div class="alert-frame alert-body">
+        <div class="alert-meta" id="alert-meta"></div>
+        <p class="alert-msg" id="alert-msg"></p>
+        <div class="alert-actions">
+          <button value="cancel" id="alert-cancel" class="alert-btn"></button>
+          <button value="ok" id="alert-ok" class="alert-btn ok"></button>
+        </div>
+      </div>
+    </form>
+  </dialog>
+
   <script src="app.js"></script>
 </body>
 </html>
