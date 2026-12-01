@@ -1,0 +1,585 @@
+/* SGC Mission Control — a gate-themed focus timer and mission tracker.
+ * Plain JavaScript, no build step. All data lives in localStorage on this device.
+ */
+'use strict';
+
+/* ================================================================
+ * Storage
+ * ================================================================ */
+const STORAGE_KEY = 'sgc-mc-v1';
+
+const defaultState = () => ({
+  missions: [],   // {id, name, brief, priority, team, created, done, sessions, focusMin}
+  reports: [],    // {id, missionId, missionName, ts, minutes, text, completed, aborted}
+  active: null,   // {missionId, start, durationMs, address}
+  settings: { sound: true, minutes: 38 },
+});
+
+function loadState() {
+  try {
+    const raw = localStorage.getItem(STORAGE_KEY);
+    if (!raw) return defaultState();
+    const parsed = JSON.parse(raw);
+    const base = defaultState();
+    return { ...base, ...parsed, settings: { ...base.settings, ...parsed.settings } };
+  } catch {
+    return defaultState();
+  }
+}
+
+let state = loadState();
+const save = () => localStorage.setItem(STORAGE_KEY, JSON.stringify(state));
+const uid = () => Date.now().toString(36) + Math.random().toString(36).slice(2, 7);
+
+/* ================================================================
+ * Ranks
+ * ================================================================ */
+const RANKS = [
+  ['Airman', 0], ['Airman First Class', 5], ['Senior Airman', 12], ['Staff Sergeant', 20],
+  ['Technical Sergeant', 30], ['Master Sergeant', 45], ['Second Lieutenant', 60],
+  ['First Lieutenant', 80], ['Captain', 105], ['Major', 135], ['Lieutenant Colonel', 170],
+  ['Colonel', 210], ['Brigadier General', 260], ['Major General', 320],
+  ['Lieutenant General', 400], ['General', 500],
+];
+
+function points() {
+  const done = state.missions.filter(m => m.done).length;
+  const sessions = state.reports.filter(r => !r.aborted).length;
+  return done * 3 + sessions;
+}
+
+function rankInfo(pts) {
+  let i = 0;
+  while (i + 1 < RANKS.length && pts >= RANKS[i + 1][1]) i++;
+  const [name, floor] = RANKS[i];
+  const next = RANKS[i + 1];
+  return { name, floor, next: next ? { name: next[0], at: next[1] } : null };
+}
+
+/* ================================================================
+ * Sound (synthesized with Web Audio — no audio files)
+ * ================================================================ */
+let audioCtx = null;
+function audio() {
+  if (!state.settings.sound) return null;
+  audioCtx ??= new (window.AudioContext || window.webkitAudioContext)();
+  if (audioCtx.state === 'suspended') audioCtx.resume();
+  return audioCtx;
+}
+
+function noiseBuffer(ctx, seconds) {
+  const buf = ctx.createBuffer(1, ctx.sampleRate * seconds, ctx.sampleRate);
+  const data = buf.getChannelData(0);
+  for (let i = 0; i < data.length; i++) data[i] = Math.random() * 2 - 1;
+  return buf;
+}
+
+function playChevronLock() {
+  const ctx = audio(); if (!ctx) return;
+  const t = ctx.currentTime;
+  const osc = ctx.createOscillator();
+  const gain = ctx.createGain();
+  osc.type = 'triangle';
+  osc.frequency.setValueAtTime(140, t);
+  osc.frequency.exponentialRampToValueAtTime(55, t + 0.25);
+  gain.gain.setValueAtTime(0.5, t);
+  gain.gain.exponentialRampToValueAtTime(0.001, t + 0.35);
+  osc.connect(gain).connect(ctx.destination);
+  osc.start(t); osc.stop(t + 0.4);
+
+  const click = ctx.createBufferSource();
+  click.buffer = noiseBuffer(ctx, 0.05);
+  const cg = ctx.createGain();
+  cg.gain.value = 0.25;
+  click.connect(cg).connect(ctx.destination);
+  click.start(t);
+}
+
+function playKawoosh() {
+  const ctx = audio(); if (!ctx) return;
+  const t = ctx.currentTime;
+  const src = ctx.createBufferSource();
+  src.buffer = noiseBuffer(ctx, 1.6);
+  const filter = ctx.createBiquadFilter();
+  filter.type = 'lowpass';
+  filter.frequency.setValueAtTime(200, t);
+  filter.frequency.exponentialRampToValueAtTime(3000, t + 0.3);
+  filter.frequency.exponentialRampToValueAtTime(150, t + 1.5);
+  const gain = ctx.createGain();
+  gain.gain.setValueAtTime(0.001, t);
+  gain.gain.exponentialRampToValueAtTime(0.7, t + 0.2);
+  gain.gain.exponentialRampToValueAtTime(0.001, t + 1.5);
+  src.connect(filter).connect(gain).connect(ctx.destination);
+  src.start(t);
+}
+
+function playShutdown() {
+  const ctx = audio(); if (!ctx) return;
+  const t = ctx.currentTime;
+  const osc = ctx.createOscillator();
+  const gain = ctx.createGain();
+  osc.type = 'sine';
+  osc.frequency.setValueAtTime(440, t);
+  osc.frequency.exponentialRampToValueAtTime(110, t + 0.8);
+  gain.gain.setValueAtTime(0.3, t);
+  gain.gain.exponentialRampToValueAtTime(0.001, t + 0.9);
+  osc.connect(gain).connect(ctx.destination);
+  osc.start(t); osc.stop(t + 1);
+}
+
+/* ================================================================
+ * Gate drawing
+ * ================================================================ */
+const SVG_NS = 'http://www.w3.org/2000/svg';
+const CX = 150, CY = 150;
+const GLYPH_COUNT = 39;
+const CHEVRON_COUNT = 9;
+// Chevrons in the order they lock (index into the 9 chevrons, 0 = top, clockwise).
+// The two bottom chevrons (4 and 5) stay dark for a 7-symbol address.
+const LOCK_ORDER = [1, 2, 3, 6, 7, 8, 0];
+
+const gate = document.getElementById('gate');
+let glyphTrack, chevrons = [];
+
+function el(name, attrs = {}, parent) {
+  const node = document.createElementNS(SVG_NS, name);
+  for (const [k, v] of Object.entries(attrs)) node.setAttribute(k, v);
+  if (parent) parent.appendChild(node);
+  return node;
+}
+
+// Small deterministic random generator so glyphs look the same every load.
+function rng(seed) {
+  return () => {
+    seed = (seed * 1664525 + 1013904223) % 4294967296;
+    return seed / 4294967296;
+  };
+}
+
+// Original abstract glyphs: a few connected strokes + an optional dot.
+function glyphPath(index) {
+  const r = rng(index * 7919 + 17);
+  const pts = [];
+  const n = 3 + Math.floor(r() * 3);
+  for (let i = 0; i < n; i++) pts.push([(r() - 0.5) * 12, (r() - 0.5) * 14]);
+  let d = `M${pts[0][0].toFixed(1)} ${pts[0][1].toFixed(1)}`;
+  for (const [x, y] of pts.slice(1)) d += ` L${x.toFixed(1)} ${y.toFixed(1)}`;
+  if (r() > 0.5) {
+    const [x, y] = [(r() - 0.5) * 10, (r() - 0.5) * 10];
+    d += ` M${(x - 1.5).toFixed(1)} ${y.toFixed(1)} a1.5 1.5 0 1 0 3 0 a1.5 1.5 0 1 0 -3 0`;
+  }
+  return d;
+}
+
+function drawGate() {
+  gate.innerHTML = '';
+  const defs = el('defs', {}, gate);
+  const grad = el('radialGradient', { id: 'horizon-grad' }, defs);
+  el('stop', { offset: '0%', 'stop-color': '#d8f4ff' }, grad);
+  el('stop', { offset: '45%', 'stop-color': '#5fc8ff' }, grad);
+  el('stop', { offset: '100%', 'stop-color': '#1b4f8a' }, grad);
+
+  el('circle', { class: 'ring-outer', cx: CX, cy: CY, r: 140 }, gate);
+  glyphTrack = el('g', { class: 'glyph-track' }, gate);
+  el('circle', { cx: CX, cy: CY, r: 120, fill: '#1e2b39', stroke: '#33465b' }, glyphTrack);
+  for (let i = 0; i < GLYPH_COUNT; i++) {
+    const angle = (360 / GLYPH_COUNT) * i;
+    const g = el('g', { transform: `rotate(${angle} ${CX} ${CY}) translate(${CX} ${CY - 120})` }, glyphTrack);
+    el('path', { class: 'glyph', d: glyphPath(i) }, g);
+  }
+  el('circle', { class: 'ring-inner', cx: CX, cy: CY, r: 104 }, gate);
+  el('circle', { class: 'horizon', cx: CX, cy: CY, r: 100 }, gate);
+
+  chevrons = [];
+  for (let i = 0; i < CHEVRON_COUNT; i++) {
+    const angle = (360 / CHEVRON_COUNT) * i;
+    const g = el('g', { transform: `rotate(${angle} ${CX} ${CY})` }, gate);
+    chevrons.push(el('path', {
+      class: 'chevron',
+      d: `M${CX - 13} ${CY - 147} L${CX + 13} ${CY - 147} L${CX + 5} ${CY - 128} L${CX - 5} ${CY - 128} Z`,
+    }, g));
+  }
+}
+
+let trackRotation = 0;
+function rotateToGlyph(index, clockwise) {
+  // Bring glyph `index` to the top, spinning in the given direction.
+  const target = -(360 / GLYPH_COUNT) * index;
+  let delta = ((target - trackRotation) % 360 + 360) % 360; // 0..360 clockwise
+  if (!clockwise) delta -= 360;
+  if (Math.abs(delta) < 60) delta += clockwise ? 360 : -360; // always a satisfying spin
+  trackRotation += delta;
+  glyphTrack.style.transform = `rotate(${trackRotation}deg)`;
+}
+
+function resetGate() {
+  chevrons.forEach(c => c.classList.remove('locked'));
+  gate.classList.remove('open', 'kawoosh');
+}
+
+function showGateOpen() {
+  LOCK_ORDER.forEach(i => chevrons[i].classList.add('locked'));
+  gate.classList.add('open');
+}
+
+// Every mission gets its own stable 7-symbol gate address.
+function addressFor(seedText) {
+  let h = 2166136261;
+  for (const ch of seedText) h = Math.imul(h ^ ch.charCodeAt(0), 16777619) >>> 0;
+  const r = rng(h);
+  const pool = [...Array(GLYPH_COUNT).keys()];
+  const addr = [];
+  while (addr.length < 7) addr.push(pool.splice(Math.floor(r() * pool.length), 1)[0]);
+  return addr;
+}
+
+/* ================================================================
+ * Dialling & timer
+ * ================================================================ */
+const $ = id => document.getElementById(id);
+const timerDisplay = $('timer-display');
+const gateStatus = $('gate-status');
+const dialBtn = $('dial-btn');
+const abortBtn = $('abort-btn');
+const dialMission = $('dial-mission');
+const dialMinutes = $('dial-minutes');
+
+let dialling = false;
+let tickHandle = null;
+const sleep = ms => new Promise(res => setTimeout(res, ms));
+const fmt = ms => {
+  const s = Math.max(0, Math.ceil(ms / 1000));
+  return `${String(Math.floor(s / 60)).padStart(2, '0')}:${String(s % 60).padStart(2, '0')}`;
+};
+
+async function dial() {
+  if (dialling || state.active) return;
+  const minutes = Math.min(180, Math.max(1, parseInt(dialMinutes.value, 10) || 38));
+  state.settings.minutes = minutes;
+  const missionId = dialMission.value || null;
+  const mission = state.missions.find(m => m.id === missionId);
+  const address = addressFor(mission ? mission.id : 'free-' + Date.now());
+
+  dialling = true;
+  dialBtn.disabled = true;
+  dialMission.disabled = dialMinutes.disabled = true;
+  audio(); // unlock audio on this user gesture
+  resetGate();
+  const reduced = matchMedia('(prefers-reduced-motion: reduce)').matches;
+
+  for (let i = 0; i < 7; i++) {
+    gateStatus.textContent = `Chevron ${i + 1} encoded`;
+    rotateToGlyph(address[i], i % 2 === 0);
+    await sleep(reduced ? 150 : 1200);
+    chevrons[LOCK_ORDER[i]].classList.add('locked');
+    playChevronLock();
+    await sleep(reduced ? 100 : 350);
+  }
+  gateStatus.textContent = 'Chevron 7 locked';
+  playKawoosh();
+  gate.classList.add('kawoosh');
+  await sleep(reduced ? 100 : 900);
+  gate.classList.remove('kawoosh');
+  gate.classList.add('open');
+
+  state.active = { missionId, start: Date.now(), durationMs: minutes * 60000, address };
+  save();
+  dialling = false;
+  startTicking();
+}
+
+function startTicking() {
+  showGateOpen();
+  dialBtn.hidden = true;
+  abortBtn.hidden = false;
+  dialMission.disabled = dialMinutes.disabled = true;
+  const m = state.missions.find(x => x.id === state.active.missionId);
+  gateStatus.textContent = m ? `Off-world: ${m.name}` : 'Wormhole established';
+  clearInterval(tickHandle);
+  tick();
+  tickHandle = setInterval(tick, 250);
+}
+
+function tick() {
+  if (!state.active) return;
+  const left = state.active.start + state.active.durationMs - Date.now();
+  timerDisplay.textContent = fmt(left);
+  document.title = `${fmt(left)} · Mission Control`;
+  if (left <= 0) closeWormhole(false);
+}
+
+function closeWormhole(aborted) {
+  if (!state.active) return;
+  clearInterval(tickHandle);
+  const active = state.active;
+  const elapsedMin = Math.round(Math.min(Date.now() - active.start, active.durationMs) / 60000);
+  state.active = null;
+  save();
+  playShutdown();
+  resetGate();
+  dialBtn.hidden = false;
+  dialBtn.disabled = false;
+  abortBtn.hidden = true;
+  dialMission.disabled = dialMinutes.disabled = false;
+  gateStatus.textContent = 'Gate idle';
+  timerDisplay.textContent = fmt(state.settings.minutes * 60000);
+  document.title = 'SGC Mission Control';
+  openDebrief(active, elapsedMin, aborted);
+}
+
+/* ================================================================
+ * Debrief dialog
+ * ================================================================ */
+const debriefDialog = $('debrief-dialog');
+let pendingDebrief = null;
+
+function openDebrief(active, minutes, aborted) {
+  const mission = state.missions.find(m => m.id === active.missionId);
+  pendingDebrief = { active, minutes, aborted, mission };
+  $('debrief-sub').textContent =
+    `${aborted ? 'Wormhole closed early' : 'Session complete'} · ${minutes} min` +
+    (mission ? ` · ${mission.name}` : '');
+  $('debrief-text').value = '';
+  $('debrief-complete').checked = false;
+  $('debrief-complete').parentElement.hidden = !mission;
+  debriefDialog.showModal();
+}
+
+debriefDialog.addEventListener('close', () => {
+  if (!pendingDebrief) return;
+  const { minutes, aborted, mission } = pendingDebrief;
+  pendingDebrief = null;
+  const completed = !!mission && $('debrief-complete').checked;
+  state.reports.unshift({
+    id: uid(),
+    missionId: mission?.id ?? null,
+    missionName: mission?.name ?? 'Free focus',
+    ts: Date.now(),
+    minutes,
+    text: $('debrief-text').value.trim(),
+    completed,
+    aborted,
+  });
+  if (mission) {
+    mission.focusMin += minutes;
+    if (!aborted) mission.sessions += 1;
+    if (completed) mission.done = Date.now();
+  }
+  save();
+  renderAll();
+});
+
+/* ================================================================
+ * Missions
+ * ================================================================ */
+$('mission-form').addEventListener('submit', e => {
+  e.preventDefault();
+  const name = $('mission-name').value.trim();
+  if (!name) return;
+  state.missions.unshift({
+    id: uid(),
+    name,
+    brief: $('mission-brief').value.trim(),
+    priority: $('mission-priority').value,
+    team: $('mission-team').value.trim(),
+    created: Date.now(),
+    done: null,
+    sessions: 0,
+    focusMin: 0,
+  });
+  save();
+  e.target.reset();
+  renderAll();
+});
+
+function missionItem(m) {
+  const li = document.createElement('li');
+  li.className = m.priority;
+  const head = document.createElement('div');
+  head.className = 'item-head';
+  const left = document.createElement('div');
+  const title = document.createElement('div');
+  title.className = 'item-title';
+  title.textContent = m.name;
+  const meta = document.createElement('div');
+  meta.className = 'item-meta';
+  meta.textContent = [m.priority.toUpperCase(), m.team, `${m.sessions} sessions`, `${m.focusMin} min`]
+    .filter(Boolean).join(' · ');
+  left.append(title, meta);
+
+  const actions = document.createElement('div');
+  actions.className = 'item-actions';
+  const btn = (label, fn, cls) => {
+    const b = document.createElement('button');
+    b.textContent = label;
+    if (cls) b.className = cls;
+    b.addEventListener('click', fn);
+    actions.appendChild(b);
+  };
+  if (!m.done) {
+    btn('Dial', () => {
+      dialMission.value = m.id;
+      showView('dial');
+    });
+    btn('✓', () => { m.done = Date.now(); save(); renderAll(); });
+  } else {
+    btn('Reopen', () => { m.done = null; save(); renderAll(); });
+  }
+  btn('✕', () => {
+    if (confirm(`Scrub mission "${m.name}"?`)) {
+      state.missions = state.missions.filter(x => x !== m);
+      save(); renderAll();
+    }
+  }, 'danger');
+  head.append(left, actions);
+  li.appendChild(head);
+  if (m.brief) {
+    const p = document.createElement('p');
+    p.className = 'item-brief';
+    p.textContent = m.brief;
+    li.appendChild(p);
+  }
+  return li;
+}
+
+/* ================================================================
+ * Rendering
+ * ================================================================ */
+const PRIORITY_ORDER = { critical: 0, priority: 1, routine: 2 };
+
+function renderMissions() {
+  const active = state.missions.filter(m => !m.done)
+    .sort((a, b) => PRIORITY_ORDER[a.priority] - PRIORITY_ORDER[b.priority] || b.created - a.created);
+  const done = state.missions.filter(m => m.done).sort((a, b) => b.done - a.done);
+  $('mission-list').replaceChildren(...active.map(missionItem));
+  $('done-list').replaceChildren(...done.map(missionItem));
+  $('done-count').textContent = done.length;
+  if (!active.length) {
+    const li = document.createElement('li');
+    li.className = 'muted';
+    li.textContent = 'No active missions. Add one above.';
+    $('mission-list').appendChild(li);
+  }
+
+  const current = dialMission.value;
+  const opts = [new Option('Free focus (no mission)', '')];
+  active.forEach(m => opts.push(new Option(m.name, m.id)));
+  dialMission.replaceChildren(...opts);
+  if (active.some(m => m.id === current)) dialMission.value = current;
+  if (state.active) dialMission.value = state.active.missionId ?? '';
+}
+
+function renderReports() {
+  const list = $('report-list');
+  const totalMin = state.reports.reduce((s, r) => s + r.minutes, 0);
+  $('report-summary').textContent =
+    `${state.reports.length} reports filed · ${Math.floor(totalMin / 60)}h ${totalMin % 60}m off-world`;
+  list.replaceChildren(...state.reports.slice(0, 200).map(r => {
+    const li = document.createElement('li');
+    const title = document.createElement('div');
+    title.className = 'item-title';
+    title.textContent = r.missionName + (r.completed ? ' — accomplished' : '');
+    const meta = document.createElement('div');
+    meta.className = 'item-meta';
+    meta.textContent = `${new Date(r.ts).toLocaleString()} · ${r.minutes} min${r.aborted ? ' · closed early' : ''}`;
+    li.append(title, meta);
+    if (r.text) {
+      const p = document.createElement('p');
+      p.className = 'item-brief';
+      p.textContent = r.text;
+      li.appendChild(p);
+    }
+    return li;
+  }));
+}
+
+function renderRank() {
+  const pts = points();
+  const info = rankInfo(pts);
+  $('rank-name').textContent = info.name;
+  $('rank-points').textContent = pts;
+  $('rank-big').textContent = info.name;
+  if (info.next) {
+    const pct = ((pts - info.floor) / (info.next.at - info.floor)) * 100;
+    $('rank-progress').style.width = `${pct}%`;
+    $('rank-next').textContent = `${info.next.at - pts} pts to ${info.next.name}`;
+  } else {
+    $('rank-progress').style.width = '100%';
+    $('rank-next').textContent = 'Highest rank achieved. The galaxy thanks you.';
+  }
+}
+
+function renderAll() {
+  renderMissions();
+  renderReports();
+  renderRank();
+}
+
+/* ================================================================
+ * Navigation, settings, import/export
+ * ================================================================ */
+function showView(name) {
+  document.querySelectorAll('.view').forEach(v => v.classList.toggle('active', v.id === `view-${name}`));
+  document.querySelectorAll('.tabbar button').forEach(b => b.classList.toggle('active', b.dataset.view === name));
+  window.scrollTo(0, 0);
+}
+document.querySelectorAll('.tabbar button').forEach(b => b.addEventListener('click', () => showView(b.dataset.view)));
+
+dialBtn.addEventListener('click', dial);
+abortBtn.addEventListener('click', () => {
+  if (confirm('Close the wormhole early?')) closeWormhole(true);
+});
+
+const soundToggle = $('sound-toggle');
+soundToggle.checked = state.settings.sound;
+soundToggle.addEventListener('change', () => { state.settings.sound = soundToggle.checked; save(); });
+
+dialMinutes.value = state.settings.minutes;
+dialMinutes.addEventListener('change', () => {
+  if (!state.active) timerDisplay.textContent = fmt((parseInt(dialMinutes.value, 10) || 38) * 60000);
+});
+
+$('export-btn').addEventListener('click', () => {
+  const blob = new Blob([JSON.stringify({ ...state, active: null }, null, 2)], { type: 'application/json' });
+  const a = document.createElement('a');
+  a.href = URL.createObjectURL(blob);
+  a.download = `mission-control-${new Date().toISOString().slice(0, 10)}.json`;
+  a.click();
+  URL.revokeObjectURL(a.href);
+});
+
+$('import-input').addEventListener('change', async e => {
+  const file = e.target.files[0];
+  if (!file) return;
+  try {
+    const data = JSON.parse(await file.text());
+    if (!Array.isArray(data.missions) || !Array.isArray(data.reports)) throw new Error('Not a Mission Control export');
+    if (!confirm('Replace all data on this device with the imported file?')) return;
+    state = { ...defaultState(), ...data, active: state.active };
+    save();
+    renderAll();
+    alert('Import complete.');
+  } catch (err) {
+    alert(`Import failed: ${err.message}`);
+  } finally {
+    e.target.value = '';
+  }
+});
+
+// Keep the timer accurate when the phone wakes or the tab becomes visible again.
+document.addEventListener('visibilitychange', () => { if (!document.hidden) tick(); });
+
+/* ================================================================
+ * Boot
+ * ================================================================ */
+drawGate();
+renderAll();
+timerDisplay.textContent = fmt(state.settings.minutes * 60000);
+if (state.active) {
+  if (Date.now() >= state.active.start + state.active.durationMs) closeWormhole(false);
+  else startTicking();
+}
+
+if ('serviceWorker' in navigator && location.protocol !== 'file:') {
+  navigator.serviceWorker.register('sw.js').catch(() => {});
+}

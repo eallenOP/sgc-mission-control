@@ -1,0 +1,126 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+  <meta name="theme-color" content="#0b1420">
+  <meta name="description" content="A gate-themed focus timer and mission tracker.">
+  <title>SGC Mission Control</title>
+  <link rel="manifest" href="manifest.webmanifest">
+  <link rel="icon" href="icon.svg" type="image/svg+xml">
+  <link rel="apple-touch-icon" href="icon.svg">
+  <link rel="stylesheet" href="styles.css">
+</head>
+<body>
+  <header class="topbar">
+    <div class="brand">
+      <span class="brand-mark" aria-hidden="true">◎</span>
+      <div>
+        <h1>Mission Control</h1>
+        <p class="rank-line"><span id="rank-name">Airman</span> · <span id="rank-points">0</span> pts</p>
+      </div>
+    </div>
+  </header>
+
+  <main>
+    <!-- DIAL: the gate + focus timer -->
+    <section id="view-dial" class="view active" aria-labelledby="dial-title">
+      <h2 id="dial-title" class="visually-hidden">Dial the gate</h2>
+      <div class="gate-wrap">
+        <svg id="gate" viewBox="0 0 300 300" role="img" aria-label="Gate dialling display"></svg>
+        <div class="gate-center">
+          <div id="timer-display" class="timer">38:00</div>
+          <div id="gate-status" class="gate-status">Gate idle</div>
+        </div>
+      </div>
+
+      <div class="dial-controls">
+        <label class="field">
+          <span>Mission</span>
+          <select id="dial-mission"></select>
+        </label>
+        <label class="field narrow">
+          <span>Minutes</span>
+          <input id="dial-minutes" type="number" min="1" max="180" value="38" inputmode="numeric">
+        </label>
+      </div>
+      <div class="button-row">
+        <button id="dial-btn" class="primary">Dial the gate</button>
+        <button id="abort-btn" class="danger" hidden>Close wormhole</button>
+      </div>
+      <label class="toggle"><input id="sound-toggle" type="checkbox" checked> Sound</label>
+    </section>
+
+    <!-- MISSIONS -->
+    <section id="view-missions" class="view" aria-labelledby="missions-title">
+      <h2 id="missions-title">Active missions</h2>
+      <form id="mission-form" class="card">
+        <input id="mission-name" placeholder="Mission objective" required maxlength="120" autocomplete="off">
+        <textarea id="mission-brief" placeholder="Briefing notes (optional)" rows="2" maxlength="1000"></textarea>
+        <div class="form-row">
+          <select id="mission-priority" aria-label="Priority">
+            <option value="routine">Routine</option>
+            <option value="priority">Priority</option>
+            <option value="critical">Critical</option>
+          </select>
+          <input id="mission-team" placeholder="Team (e.g. Home, Study)" maxlength="40" autocomplete="off">
+          <button class="primary" type="submit">Add</button>
+        </div>
+      </form>
+      <ul id="mission-list" class="list"></ul>
+      <details class="completed">
+        <summary>Completed missions (<span id="done-count">0</span>)</summary>
+        <ul id="done-list" class="list"></ul>
+      </details>
+    </section>
+
+    <!-- REPORTS -->
+    <section id="view-reports" class="view" aria-labelledby="reports-title">
+      <h2 id="reports-title">Mission reports</h2>
+      <p class="muted" id="report-summary"></p>
+      <ul id="report-list" class="list"></ul>
+    </section>
+
+    <!-- RANK / SETTINGS -->
+    <section id="view-rank" class="view" aria-labelledby="rank-title">
+      <h2 id="rank-title">Service record</h2>
+      <div class="card">
+        <p class="big" id="rank-big">Airman</p>
+        <div class="progress"><div id="rank-progress"></div></div>
+        <p class="muted" id="rank-next"></p>
+        <p class="muted small">Completed mission: 3 pts · Focus session: 1 pt</p>
+      </div>
+      <h3>Your data</h3>
+      <p class="muted small">Everything is stored only in this browser on this device. Use export/import to move it between devices.</p>
+      <div class="button-row">
+        <button id="export-btn">Export data</button>
+        <label class="button-like">Import data<input id="import-input" type="file" accept="application/json" hidden></label>
+      </div>
+    </section>
+  </main>
+
+  <nav class="tabbar" aria-label="Sections">
+    <button data-view="dial" class="active"><span aria-hidden="true">◎</span>Dial</button>
+    <button data-view="missions"><span aria-hidden="true">☰</span>Missions</button>
+    <button data-view="reports"><span aria-hidden="true">✎</span>Reports</button>
+    <button data-view="rank"><span aria-hidden="true">★</span>Rank</button>
+  </nav>
+
+  <dialog id="debrief-dialog">
+    <form method="dialog" id="debrief-form">
+      <h2>Wormhole disengaged</h2>
+      <p class="muted" id="debrief-sub"></p>
+      <label class="field">
+        <span>Mission report: what did you get done?</span>
+        <textarea id="debrief-text" rows="3" maxlength="500"></textarea>
+      </label>
+      <label class="toggle"><input id="debrief-complete" type="checkbox"> Mission accomplished (mark complete)</label>
+      <div class="button-row">
+        <button value="save" class="primary">File report</button>
+      </div>
+    </form>
+  </dialog>
+
+  <script src="app.js"></script>
+</body>
+</html>

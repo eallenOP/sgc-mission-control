@@ -1,0 +1,13 @@
+{
+  "name": "SGC Mission Control",
+  "short_name": "Mission Ctrl",
+  "description": "A gate-themed focus timer and mission tracker.",
+  "start_url": "./",
+  "scope": "./",
+  "display": "standalone",
+  "background_color": "#0b1420",
+  "theme_color": "#0b1420",
+  "icons": [
+    { "src": "icon.svg", "sizes": "any", "type": "image/svg+xml", "purpose": "any" }
+  ]
+}
