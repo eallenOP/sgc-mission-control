@@ -129,17 +129,21 @@ function playShutdown() {
 
 /* ================================================================
  * Gate drawing
+ * One SVG holds the console: the gate on the left, a column of seven
+ * address boxes on the right, and red signal wires joining each chevron
+ * to its box.
  * ================================================================ */
 const SVG_NS = 'http://www.w3.org/2000/svg';
-const CX = 150, CY = 150;
+const CX = 170, CY = 175;          // gate centre inside the 480x350 viewBox
 const GLYPH_COUNT = 39;
 const CHEVRON_COUNT = 9;
 // Chevrons in the order they lock (index into the 9 chevrons, 0 = top, clockwise).
 // The two bottom chevrons (4 and 5) stay dark for a 7-symbol address.
 const LOCK_ORDER = [1, 2, 3, 6, 7, 8, 0];
+const BOX = { x: 414, y0: 12, step: 47, w: 56, h: 40 };
 
 const gate = document.getElementById('gate');
-let glyphTrack, chevrons = [];
+let glyphTrack, chevrons = [], wires = [], boxes = [], boxGlyphs = [];
 
 function el(name, attrs = {}, parent) {
   const node = document.createElementNS(SVG_NS, name);
@@ -171,35 +175,94 @@ function glyphPath(index) {
   return d;
 }
 
+const polar = (deg, r) => {
+  const a = (deg * Math.PI) / 180;
+  return [CX + r * Math.sin(a), CY - r * Math.cos(a)];
+};
+
+// Route a wire from chevron k to address box i, using right angles like a schematic.
+function wirePoints(k, i) {
+  const deg = (360 / CHEVRON_COUNT) * k;
+  const tip = polar(deg, 149);
+  const stub = polar(deg, 160);
+  const laneX = 352 + i * 7;
+  const boxY = BOX.y0 + i * BOX.step + BOX.h / 2;
+  const pts = [tip, stub];
+  if (k === 0) {
+    pts.push([laneX, stub[1]]);
+  } else if (k >= 6) {
+    // left side: go around the top or bottom of the gate
+    const edgeY = { 6: 344, 7: 4, 8: 10 }[k];
+    pts.push([stub[0], edgeY], [laneX, edgeY]);
+  } else {
+    pts.push([laneX, stub[1]]);
+  }
+  pts.push([laneX, boxY], [BOX.x, boxY]);
+  return pts.map(p => p.map(n => n.toFixed(1)).join(',')).join(' ');
+}
+
 function drawGate() {
-  gate.innerHTML = '';
+  gate.replaceChildren();
   const defs = el('defs', {}, gate);
   const grad = el('radialGradient', { id: 'horizon-grad' }, defs);
-  el('stop', { offset: '0%', 'stop-color': '#d8f4ff' }, grad);
-  el('stop', { offset: '45%', 'stop-color': '#5fc8ff' }, grad);
-  el('stop', { offset: '100%', 'stop-color': '#1b4f8a' }, grad);
+  el('stop', { offset: '0%', 'stop-color': '#e6f7ff' }, grad);
+  el('stop', { offset: '35%', 'stop-color': '#59c3ff' }, grad);
+  el('stop', { offset: '80%', 'stop-color': '#1f5fbf' }, grad);
+  el('stop', { offset: '100%', 'stop-color': '#0a2a6a' }, grad);
 
-  el('circle', { class: 'ring-outer', cx: CX, cy: CY, r: 140 }, gate);
+  // signal wires sit underneath everything else
+  wires = LOCK_ORDER.map((k, i) => el('polyline', { class: 'wire', points: wirePoints(k, i) }, gate));
+
+  // gate body
+  el('circle', { class: 'ring-fill', cx: CX, cy: CY, r: 140 }, gate);
+  el('circle', { class: 'ring', cx: CX, cy: CY, r: 140 }, gate);
+  el('circle', { class: 'ring dim', cx: CX, cy: CY, r: 145 }, gate);
+
   glyphTrack = el('g', { class: 'glyph-track' }, gate);
-  el('circle', { cx: CX, cy: CY, r: 120, fill: '#1e2b39', stroke: '#33465b' }, glyphTrack);
+  glyphTrack.style.transformOrigin = `${CX}px ${CY}px`;
+  el('circle', { class: 'ring dim', cx: CX, cy: CY, r: 134 }, glyphTrack);
+  el('circle', { class: 'ring dim', cx: CX, cy: CY, r: 108 }, glyphTrack);
   for (let i = 0; i < GLYPH_COUNT; i++) {
     const angle = (360 / GLYPH_COUNT) * i;
-    const g = el('g', { transform: `rotate(${angle} ${CX} ${CY}) translate(${CX} ${CY - 120})` }, glyphTrack);
+    const half = 180 / GLYPH_COUNT;
+    const [x1, y1] = polar(angle + half, 108);
+    const [x2, y2] = polar(angle + half, 134);
+    el('line', { class: 'tick', x1, y1, x2, y2 }, glyphTrack);
+    const g = el('g', { transform: `rotate(${angle} ${CX} ${CY}) translate(${CX} ${CY - 121})` }, glyphTrack);
     el('path', { class: 'glyph', d: glyphPath(i) }, g);
   }
-  el('circle', { class: 'ring-inner', cx: CX, cy: CY, r: 104 }, gate);
+
+  el('circle', { class: 'ring', cx: CX, cy: CY, r: 103 }, gate);
+  el('circle', { cx: CX, cy: CY, r: 100, fill: '#020814' }, gate);
   el('circle', { class: 'horizon', cx: CX, cy: CY, r: 100 }, gate);
+  el('circle', { class: 'core', cx: CX, cy: CY, r: 5 }, gate);
 
   chevrons = [];
   for (let i = 0; i < CHEVRON_COUNT; i++) {
-    const angle = (360 / CHEVRON_COUNT) * i;
-    const g = el('g', { transform: `rotate(${angle} ${CX} ${CY})` }, gate);
+    const g = el('g', { transform: `rotate(${(360 / CHEVRON_COUNT) * i} ${CX} ${CY})` }, gate);
     chevrons.push(el('path', {
       class: 'chevron',
-      d: `M${CX - 13} ${CY - 147} L${CX + 13} ${CY - 147} L${CX + 5} ${CY - 128} L${CX - 5} ${CY - 128} Z`,
+      d: `M${CX - 12} ${CY - 150} L${CX + 12} ${CY - 150} L${CX + 4} ${CY - 131} L${CX - 4} ${CY - 131} Z`,
     }, g));
   }
+
+  // address boxes
+  boxes = []; boxGlyphs = [];
+  for (let i = 0; i < 7; i++) {
+    const y = BOX.y0 + i * BOX.step;
+    boxes.push(el('rect', { class: 'box', x: BOX.x, y, width: BOX.w, height: BOX.h }, gate));
+    const num = el('text', { class: 'box-num', x: BOX.x + 3, y: y + 9 }, gate);
+    num.textContent = i + 1;
+    boxGlyphs.push(el('path', {
+      class: 'box-glyph',
+      transform: `translate(${BOX.x + BOX.w / 2} ${y + BOX.h / 2 + 2}) scale(1.6)`,
+    }, gate));
+  }
+
+  el('text', { id: 'timer-display', class: 'timer-text', x: CX, y: CY - 4 }, gate);
+  el('text', { id: 'gate-status', class: 'status-text', x: CX, y: CY + 30 }, gate);
 }
+drawGate();
 
 let trackRotation = 0;
 function rotateToGlyph(index, clockwise) {
@@ -212,13 +275,22 @@ function rotateToGlyph(index, clockwise) {
   glyphTrack.style.transform = `rotate(${trackRotation}deg)`;
 }
 
-function resetGate() {
-  chevrons.forEach(c => c.classList.remove('locked'));
-  gate.classList.remove('open', 'kawoosh');
+function lockSymbol(i, glyphIndex) {
+  chevrons[LOCK_ORDER[i]].classList.add('locked');
+  wires[i].classList.add('locked');
+  boxes[i].classList.add('locked');
+  boxGlyphs[i].setAttribute('d', glyphPath(glyphIndex));
 }
 
-function showGateOpen() {
-  LOCK_ORDER.forEach(i => chevrons[i].classList.add('locked'));
+function resetGate() {
+  [...chevrons, ...wires, ...boxes].forEach(n => n.classList.remove('locked'));
+  boxGlyphs.forEach(p => p.removeAttribute('d'));
+  gate.classList.remove('open', 'kawoosh', 'dialling');
+}
+
+function showGateOpen(address) {
+  address.forEach((g, i) => lockSymbol(i, g));
+  gate.classList.remove('dialling');
   gate.classList.add('open');
 }
 
@@ -232,6 +304,48 @@ function addressFor(seedText) {
   while (addr.length < 7) addr.push(pool.splice(Math.floor(r() * pool.length), 1)[0]);
   return addr;
 }
+
+// Numeric readout of an address, e.g. "120734 · 18290511".
+function lockCode(address) {
+  const digits = address.map(n => String(n + 1).padStart(2, '0')).join('');
+  return `${digits.slice(0, 6)} · ${digits.slice(6)}`;
+}
+
+/* ================================================================
+ * Console readouts (decorative telemetry + status)
+ * ================================================================ */
+const telemetryEl = document.getElementById('telemetry');
+const sysStatusEl = document.getElementById('sys-status');
+const telemetryLines = [];
+const randLine = () => Array.from({ length: 3 }, () =>
+  Math.floor(Math.random() * 0xffff).toString(2).padStart(16, '0').slice(0, 7)).join(' ');
+for (let i = 0; i < 22; i++) telemetryLines.push(randLine());
+
+function renderTelemetry() {
+  telemetryLines.shift();
+  telemetryLines.push(randLine());
+  telemetryEl.textContent = telemetryLines.join('\n');
+}
+
+function renderSysStatus(mode) {
+  const rows = [
+    ['Power', '98.2%', ''],
+    ['Generator', 'Nominal', ''],
+    ['Iris', mode === 'open' ? 'Open' : 'Closed', mode === 'open' ? 'warn' : ''],
+    ['Wormhole', { idle: 'Idle', dialling: 'Dialling', open: 'Active' }[mode], mode === 'idle' ? '' : 'warn'],
+  ];
+  sysStatusEl.replaceChildren(...rows.map(([k, v, cls]) => {
+    const li = document.createElement('li');
+    const b = document.createElement('b');
+    b.textContent = v;
+    if (cls) b.className = cls;
+    li.append(k, b);
+    return li;
+  }));
+}
+renderTelemetry();
+renderSysStatus('idle');
+if (!matchMedia('(prefers-reduced-motion: reduce)').matches) setInterval(renderTelemetry, 600);
 
 /* ================================================================
  * Dialling & timer
@@ -265,13 +379,17 @@ async function dial() {
   dialMission.disabled = dialMinutes.disabled = true;
   audio(); // unlock audio on this user gesture
   resetGate();
+  gate.classList.add('dialling');
+  renderSysStatus('dialling');
+  setDestination(mission, address, 0);
   const reduced = matchMedia('(prefers-reduced-motion: reduce)').matches;
 
   for (let i = 0; i < 7; i++) {
     gateStatus.textContent = `Chevron ${i + 1} encoded`;
     rotateToGlyph(address[i], i % 2 === 0);
     await sleep(reduced ? 150 : 1200);
-    chevrons[LOCK_ORDER[i]].classList.add('locked');
+    lockSymbol(i, address[i]);
+    $('lock-count').textContent = `#${i + 1}`;
     playChevronLock();
     await sleep(reduced ? 100 : 350);
   }
@@ -280,7 +398,6 @@ async function dial() {
   gate.classList.add('kawoosh');
   await sleep(reduced ? 100 : 900);
   gate.classList.remove('kawoosh');
-  gate.classList.add('open');
 
   state.active = { missionId, start: Date.now(), durationMs: minutes * 60000, address };
   save();
@@ -288,13 +405,23 @@ async function dial() {
   startTicking();
 }
 
+function setDestination(mission, address, locked) {
+  $('dest-label').textContent = `Destination: ${mission ? mission.name : 'Free focus'}`;
+  $('lock-count').textContent = `#${locked}`;
+  $('lock-code').textContent = address ? lockCode(address) : '000000 · 00000000';
+}
+
+const truncate = (t, n) => (t.length > n ? t.slice(0, n - 1) + '…' : t);
+
 function startTicking() {
-  showGateOpen();
+  showGateOpen(state.active.address);
+  renderSysStatus('open');
   dialBtn.hidden = true;
   abortBtn.hidden = false;
   dialMission.disabled = dialMinutes.disabled = true;
   const m = state.missions.find(x => x.id === state.active.missionId);
-  gateStatus.textContent = m ? `Off-world: ${m.name}` : 'Wormhole established';
+  setDestination(m, state.active.address, 7);
+  gateStatus.textContent = m ? truncate(`Off-world · ${m.name}`, 28) : 'Wormhole established';
   clearInterval(tickHandle);
   tick();
   tickHandle = setInterval(tick, 250);
@@ -317,6 +444,9 @@ function closeWormhole(aborted) {
   save();
   playShutdown();
   resetGate();
+  renderSysStatus('idle');
+  setDestination(null, null, 0);
+  $('dest-label').textContent = 'Destination: —';
   dialBtn.hidden = false;
   dialBtn.disabled = false;
   abortBtn.hidden = true;
@@ -572,8 +702,8 @@ document.addEventListener('visibilitychange', () => { if (!document.hidden) tick
 /* ================================================================
  * Boot
  * ================================================================ */
-drawGate();
 renderAll();
+gateStatus.textContent = 'Gate idle';
 timerDisplay.textContent = fmt(state.settings.minutes * 60000);
 if (state.active) {
   if (Date.now() >= state.active.start + state.active.durationMs) closeWormhole(false);

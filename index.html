@@ -3,7 +3,7 @@
 <head>
   <meta charset="utf-8">
   <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
-  <meta name="theme-color" content="#0b1420">
+  <meta name="theme-color" content="#01060f">
   <meta name="description" content="A gate-themed focus timer and mission tracker.">
   <title>SGC Mission Control</title>
   <link rel="manifest" href="manifest.webmanifest">
@@ -14,10 +14,10 @@
 <body>
   <header class="topbar">
     <div class="brand">
-      <span class="brand-mark" aria-hidden="true">◎</span>
+      <svg class="brand-mark" viewBox="0 0 40 40" aria-hidden="true"><circle cx="20" cy="20" r="16"/><circle cx="20" cy="20" r="10"/><path d="M14 3h12l-3 6h-6z"/></svg>
       <div>
-        <h1>Mission Control</h1>
-        <p class="rank-line"><span id="rank-name">Airman</span> · <span id="rank-points">0</span> pts</p>
+        <h1>SGC <span>· Mission Control</span></h1>
+        <p class="rank-line">Officer of record: <span id="rank-name">Airman</span> · <span id="rank-points">0</span> pts</p>
       </div>
     </div>
   </header>
@@ -26,29 +26,40 @@
     <!-- DIAL: the gate + focus timer -->
     <section id="view-dial" class="view active" aria-labelledby="dial-title">
       <h2 id="dial-title" class="visually-hidden">Dial the gate</h2>
-      <div class="gate-wrap">
-        <svg id="gate" viewBox="0 0 300 300" role="img" aria-label="Gate dialling display"></svg>
-        <div class="gate-center">
-          <div id="timer-display" class="timer">38:00</div>
-          <div id="gate-status" class="gate-status">Gate idle</div>
+      <div class="console">
+        <aside class="panel telemetry" aria-hidden="true">
+          <div class="panel-label">Subspace telemetry</div>
+          <pre id="telemetry"></pre>
+          <div class="panel-label">System status</div>
+          <ul class="sys-status" id="sys-status"></ul>
+        </aside>
+        <div class="panel gate-panel">
+          <div class="panel-label split"><span>Dialling computer</span><span id="dest-label">Destination: —</span></div>
+          <svg id="gate" viewBox="0 0 480 350" role="img" aria-label="Gate dialling display"></svg>
+          <div class="readout">
+            <span>Lock code <b id="lock-count">#0</b></span>
+            <span class="code" id="lock-code">000000 · 00000000</span>
+          </div>
         </div>
       </div>
 
-      <div class="dial-controls">
-        <label class="field">
-          <span>Mission</span>
-          <select id="dial-mission"></select>
-        </label>
-        <label class="field narrow">
-          <span>Minutes</span>
-          <input id="dial-minutes" type="number" min="1" max="180" value="38" inputmode="numeric">
-        </label>
+      <div class="panel controls">
+        <div class="dial-controls">
+          <label class="field">
+            <span>Mission</span>
+            <select id="dial-mission"></select>
+          </label>
+          <label class="field narrow">
+            <span>Minutes</span>
+            <input id="dial-minutes" type="number" min="1" max="180" value="38" inputmode="numeric">
+          </label>
+        </div>
+        <div class="button-row">
+          <button id="dial-btn" class="primary">Dial the gate</button>
+          <button id="abort-btn" class="danger" hidden>Close wormhole</button>
+        </div>
+        <label class="toggle"><input id="sound-toggle" type="checkbox" checked> Sound</label>
       </div>
-      <div class="button-row">
-        <button id="dial-btn" class="primary">Dial the gate</button>
-        <button id="abort-btn" class="danger" hidden>Close wormhole</button>
-      </div>
-      <label class="toggle"><input id="sound-toggle" type="checkbox" checked> Sound</label>
     </section>
 
     <!-- MISSIONS -->
