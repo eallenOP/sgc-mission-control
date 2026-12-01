@@ -65,8 +65,9 @@ function deckCounts(ids, now) {
  * Script support: runes and hieroglyphs need a system font
  * ================================================================ */
 const GLYPH_FONT = '"Segoe UI Historic", "Noto Sans Runic", "Noto Sans Egyptian Hieroglyphs", sans-serif';
-// A real character and an unassigned code point. If they draw the same, the device has no font for it.
-const SCRIPT_PROBES = { runic: ['ᚠ', '᛹'], hiero: ['\u{13153}', '\u{1345F}'] };
+// A real character, an unassigned code point and a second real character. If the first draws the same
+// as either of the others, the device is showing a placeholder box (some fallback fonts draw one per block).
+const SCRIPT_PROBES = { runic: ['ᚠ', '᛹', 'ᚢ'], hiero: ['\u{13153}', '\u{1345F}', '\u{133CF}'] };
 const glyphSupport = { ...(window.SGC_GLYPH_SUPPORT ?? {}) }; // tests can force a result
 
 function drawProbe(ch) {
@@ -84,9 +85,10 @@ function scriptSupported(script) {
   if (!script) return true;
   if (!(script in glyphSupport)) {
     try {
-      const [real, missing] = SCRIPT_PROBES[script].map(drawProbe);
+      const [real, missing, other] = SCRIPT_PROBES[script].map(drawProbe);
+      const differs = img => real.some((v, i) => v !== img[i]);
       const blank = real.every(v => v === 0);
-      glyphSupport[script] = !blank && real.some((v, i) => v !== missing[i]);
+      glyphSupport[script] = !blank && differs(missing) && differs(other);
     } catch {
       glyphSupport[script] = true; // no canvas: assume the font is there
     }
@@ -277,7 +279,8 @@ async function startStudy({ key, label, ids, every = false }) {
   $('lock-code').textContent = lockCode(address);
   await runDialSequence(address);
 
-  state.study.active = { key, label, queue, index: 0, revealed: false, answers: [], start: Date.now(), address };
+  const start = Date.now();
+  state.study.active = { key, label, queue, index: 0, revealed: false, answers: [], start, address, activeMs: 0, last: start };
   save();
   dialling = false;
   showStudyGate();
@@ -322,9 +325,19 @@ function setRevealed(on) {
   if (studyDialog.open) $(on ? 'study-got' : 'study-reveal').focus();
 }
 
+// Count time spent on cards, at most 2 minutes per step, so a review left open overnight
+// doesn't file hours of off-world time.
+const MAX_STEP_MS = 120000;
+function trackTime(a) {
+  const now = Date.now();
+  a.activeMs = (a.activeMs ?? 0) + Math.min(Math.max(0, now - (a.last ?? a.start)), MAX_STEP_MS);
+  a.last = now;
+}
+
 function revealCard() {
   const a = state.study.active;
   if (!a || a.revealed) return;
+  trackTime(a);
   a.revealed = true;
   save();
   setRevealed(true);
@@ -334,6 +347,7 @@ function answerCard(gotIt) {
   const a = state.study.active;
   if (!a || !a.revealed) return;
   const id = a.queue[a.index];
+  trackTime(a);
   gradeCard(id, gotIt, Date.now());
   a.answers.push({ id, ok: gotIt });
   a.index += 1;
@@ -362,7 +376,7 @@ function finishStudy() {
       priority: 'routine',
       start: a.start,
       ts: end,
-      seconds: Math.round((end - a.start) / 1000),
+      seconds: Math.round((a.activeMs ?? 0) / 1000),
       address: a.address,
       aborted: false,
       studied: a.answers.length,

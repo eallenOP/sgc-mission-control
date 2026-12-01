@@ -348,3 +348,21 @@ test('runes and hieroglyphs use Unicode, with a text fallback when the device ha
   noErrors(page);
   await page.context().close();
 });
+
+test('a review left open overnight files only the time spent on cards', async () => {
+  const dayAgo = Date.now() - 86400000;
+  const page = await env.open(baseState({ study: { cards: {}, active: {
+    key: 'latin', label: 'Archive · Latin phrases', queue: ['latin-carpe-diem'], index: 0, revealed: true,
+    answers: [], start: dayAgo, address: [1, 2, 3, 4, 5, 6, 7], activeMs: 30000, last: dayAgo,
+  } } }));
+  await page.waitForSelector('#study-dialog[open]');
+  await page.click('#study-got');
+  await page.waitForSelector('#report-dialog[open]');
+  await page.click('#report-file');
+  await page.waitForState(s => s.reports.length === 1);
+  const r = (await page.state()).reports[0];
+  assert.equal(r.seconds, 150, '30 s before plus at most 2 min for the idle gap');
+  assert.equal(r.minutes, 3);
+  noErrors(page);
+  await page.context().close();
+});
