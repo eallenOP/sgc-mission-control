@@ -26,7 +26,15 @@ function sampleState(extra) {
     text: 'Unscheduled visitor at the door.', reason: 'Interrupted', completed: false, aborted: true });
   reports.sort((a, b) => b.ts - a.ts);
   const state = baseState({ reports, nextReportNo: no, ...extra });
-  state.missions[0].sessions = reports.filter(r => r.missionId === 'm1').length;
+  const m1 = reports.filter(r => r.missionId === 'm1');
+  state.missions[0].sessions = m1.length;
+  state.missions[0].focusMin = m1.reduce((a, r) => a + r.minutes, 0);
+  // some archive progress: Greek mostly learnt, a few runes started
+  const greek = ['alpha', 'beta', 'gamma', 'delta', 'epsilon', 'zeta', 'eta', 'theta', 'iota', 'kappa', 'lambda', 'mu'];
+  state.study = { active: null, cards: Object.fromEntries([
+    ...greek.map((l, i) => [`greek-${l}`, { box: i < 4 ? 5 : 2, due: now + (i % 3 ? day : -day), seen: 6, right: 5 }]),
+    ...['fehu', 'uruz', 'thurisaz'].map(r => [`rune-${r}`, { box: 0, due: now - day, seen: 1, right: 0 }]),
+  ]) };
   state.missions.push(
     { id: 'm2', name: 'Calibrate the sensor array', brief: '', priority: 'priority', team: 'Home', created: 2, done: null, sessions: 0, focusMin: 9 },
     { id: 'm3', name: 'Recalibrate long-range scanners', brief: '', priority: 'routine', team: 'Study', created: 3, done: null, sessions: 0, focusMin: 0 },
@@ -41,7 +49,7 @@ function sampleState(extra) {
     for (const phone of [true, false]) {
       const device = phone ? 'phone' : 'desktop';
       let page = await env.open(sampleState(), { phone });
-      for (const view of ['dial', 'missions', 'reports', 'rank']) {
+      for (const view of ['dial', 'missions', 'reports', 'archive', 'rank']) {
         await page.click(`.tabbar [data-view=${view}]`);
         const file = path.join(out, `${device}-${view}.png`);
         await page.screenshot({ path: file, fullPage: phone });
@@ -50,6 +58,25 @@ function sampleState(extra) {
       if (page.errors.length) {
         console.error(`${device} page errors:`, page.errors);
         process.exitCode = 1;
+      }
+      await page.context().close();
+
+      // An archive study session, showing a rune with its answer revealed.
+      page = await env.open(sampleState(), { phone });
+      await page.click('.tabbar [data-view=archive]');
+      await page.click('#deck-list li[data-deck=runes] .study-btn');
+      await page.waitForSelector('#study-dialog[open]');
+      await page.click('#study-reveal');
+      for (const [name, sel] of [['study', null], ['archive-browse', 'runes']]) {
+        if (sel) {
+          await page.click('#study-end'); // nothing answered yet, so no report to file
+          await page.click('.tabbar [data-view=archive]');
+          await page.click(`#deck-list li[data-deck=${sel}] summary`);
+          await page.click('.myth[data-myth=odin-runes] summary');
+        }
+        const file = path.join(out, `${device}-${name}.png`);
+        await page.screenshot({ path: file, fullPage: phone && !!sel });
+        shots.push(file);
       }
       await page.context().close();
 

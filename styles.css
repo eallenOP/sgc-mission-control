@@ -395,6 +395,49 @@ dialog h2 { margin-top: 0; color: var(--red); text-shadow: 0 0 6px var(--red); }
 .list li.failed { border-left-color: var(--alarm); }
 .item-tag { color: var(--alarm); }
 
+/* ---------- Dr Jackson's Archive ---------- */
+/* Runes and hieroglyphs: local system fonts only, never downloaded. */
+.glyph { font-family: "Segoe UI Historic", "Noto Sans Runic", "Noto Sans Egyptian Hieroglyphs", sans-serif; }
+.list li.deck { border-left-color: var(--teal); }
+.list li.deck[data-deck=all] { border-left-color: var(--amber); }
+.study-btn { padding: 10px 16px; min-height: 44px; }
+.browse summary, .myth summary { cursor: pointer; color: var(--muted); font-size: .72rem; text-transform: uppercase; letter-spacing: .14em; padding: 8px 0; }
+.card-grid { list-style: none; padding: 0; margin: 6px 0; display: grid; grid-template-columns: repeat(auto-fill, minmax(118px, 1fr)); gap: 6px; }
+.list .card-grid li { padding: 0; }
+.chip {
+  display: flex; flex-direction: column; align-items: center; gap: 2px; text-align: center;
+  border: 1px solid var(--teal-dim); background: #031417; padding: 6px 4px; min-width: 0;
+}
+.chip.mastered { border-color: var(--amber); }
+.chip-front { color: var(--sand); font-size: 1rem; overflow-wrap: anywhere; }
+.chip-front.glyph { font-size: 1.9rem; line-height: 1.2; }
+.chip-back { color: var(--teal); font-size: .72rem; overflow-wrap: anywhere; }
+.chip-detail { color: var(--muted); font-size: .62rem; overflow-wrap: anywhere; }
+.myth-list { display: grid; grid-template-columns: minmax(0, 1fr); gap: 10px; }
+@media (min-width: 720px) { .myth-list { grid-template-columns: repeat(2, minmax(0, 1fr)); } }
+.myth-group .side-label { margin: 4px 0 0; }
+.myth { border-bottom: 1px solid var(--teal-dim); }
+.myth summary { color: var(--sand); font-size: .8rem; letter-spacing: .08em; padding: 10px 0; }
+.myth p { margin: 0 0 6px; font-size: .85rem; line-height: 1.5; color: #d6d0a0; }
+.myth .study-btn { margin: 4px 0 10px; width: 100%; }
+
+/* study dialog (extends .sys-alert) */
+.sys-alert.study { width: min(94vw, 520px); max-height: 94vh; overflow-y: auto; }
+.study-card { padding: 18px 12px 12px; text-align: center; text-transform: none; min-height: 190px; display: flex; flex-direction: column; justify-content: center; gap: 8px; }
+.study-front { font-size: clamp(1.3rem, 6vw, 1.8rem); color: var(--sand); letter-spacing: .04em; overflow-wrap: anywhere; }
+.study-front.glyph { font-size: clamp(4rem, 22vw, 6rem); line-height: 1.1; text-shadow: 0 0 12px rgba(233,227,161,.35); }
+.study-note { margin: 0; color: var(--muted); font-size: .66rem; text-transform: uppercase; letter-spacing: .12em; }
+.study-back { border-top: 1px dashed var(--teal-dim); padding-top: 10px; }
+.study-answer { color: var(--teal); font-size: 1.2rem; letter-spacing: .06em; }
+.study-detail { color: var(--muted); font-size: .8rem; margin-top: 4px; }
+.study-progress { margin: 0 10px; }
+.study-progress div { background: var(--teal); box-shadow: 0 0 6px var(--teal); }
+.study-actions { flex-wrap: wrap; }
+.study-actions .alert-btn { flex: 1 1 40%; min-width: 0; min-height: 52px; }
+.study-actions .end-btn { flex-basis: 100%; order: 2; min-height: 40px; border-color: var(--teal-dim); color: var(--muted); }
+.alert-btn.miss-btn { border-color: var(--alarm); color: #ffb3ad; }
+.alert-btn.miss-btn:hover { background: #2a0806; }
+
 @media (prefers-reduced-motion: reduce) {
   *, *::before, *::after { animation: none !important; transition: none !important; }
 }

@@ -15,6 +15,7 @@ const defaultState = () => ({
   pending: null,  // a closed session whose report hasn't been filed yet
   nextReportNo: 1,
   settings: { sound: true, minutes: 38 },
+  study: { cards: {}, active: null }, // Archive: {cardId: {box, due, seen, right}} and a review in progress
 });
 
 function loadState() {
@@ -23,7 +24,7 @@ function loadState() {
     if (!raw) return defaultState();
     const parsed = JSON.parse(raw);
     const base = defaultState();
-    return { ...base, ...parsed, settings: { ...base.settings, ...parsed.settings } };
+    return { ...base, ...parsed, settings: { ...base.settings, ...parsed.settings }, study: { ...base.study, ...parsed.study } };
   } catch {
     return defaultState();
   }
@@ -388,7 +389,7 @@ const fmt = ms => {
 };
 
 async function dial() {
-  if (dialling || state.active) return;
+  if (dialling || state.active || state.study.active) return;
   const minutes = Math.min(180, Math.max(1, parseInt(dialMinutes.value, 10) || 38));
   state.settings.minutes = minutes;
   const missionId = dialMission.value || null;
@@ -399,12 +400,22 @@ async function dial() {
   dialBtn.disabled = true;
   dialMission.disabled = dialMinutes.disabled = true;
   audio(); // unlock audio on this user gesture
+  setDestination(mission, address, 0);
+  await runDialSequence(address);
+
+  state.active = { missionId, start: Date.now(), durationMs: minutes * 60000, address };
+  save();
+  dialling = false;
+  startTicking();
+}
+
+// Spin the gate and lock seven chevrons for `address`, ending with the kawoosh.
+// Shared by focus missions and Archive study missions.
+async function runDialSequence(address) {
   resetGate();
   gate.classList.add('dialling');
   renderSysStatus('dialling');
-  setDestination(mission, address, 0);
   const reduced = matchMedia('(prefers-reduced-motion: reduce)').matches;
-
   for (let i = 0; i < 7; i++) {
     gateStatus.textContent = `Chevron ${i + 1} encoded`;
     rotateToGlyph(address[i], i % 2 === 0);
@@ -419,11 +430,6 @@ async function dial() {
   gate.classList.add('kawoosh');
   await sleep(reduced ? 100 : 900);
   gate.classList.remove('kawoosh');
-
-  state.active = { missionId, start: Date.now(), durationMs: minutes * 60000, address };
-  save();
-  dialling = false;
-  startTicking();
 }
 
 function setDestination(mission, address, locked) {
@@ -499,6 +505,14 @@ function closeWormhole({ aborted = false } = {}) {
   state.active = null;
   save();
   playShutdown();
+  setGateIdle();
+  renderChronometer();
+  setChronoFull(false);
+  openReport({ draft: state.pending });
+}
+
+// Put the gate and the dial controls back to idle.
+function setGateIdle() {
   resetGate();
   gate.classList.remove('overtime');
   renderSysStatus('idle');
@@ -511,9 +525,6 @@ function closeWormhole({ aborted = false } = {}) {
   gateStatus.textContent = 'Gate idle';
   timerDisplay.textContent = fmt(state.settings.minutes * 60000);
   document.title = 'SGC Mission Control';
-  renderChronometer();
-  setChronoFull(false);
-  openReport({ draft: state.pending });
 }
 
 /* ================================================================
@@ -629,20 +640,27 @@ function openReport({ draft, report }) {
   reportCtx = { draft, report };
   const r = report ?? draft;
   const failed = r.aborted;
+  const study = r.kind === 'study';
   const editing = !!report;
   const mission = state.missions.find(m => m.id === r.missionId);
   const sec = reportSeconds(r);
   const over = overSeconds(r);
 
   reportDialog.classList.toggle('notice', !failed);
-  $('report-title').textContent = failed ? 'Mission failure report' : 'Mission report';
+  $('report-title').textContent = failed ? 'Mission failure report' : study ? 'Archive study report' : 'Mission report';
   $('report-sub').textContent = `${editing && r.no ? reportNo(r.no) : 'New report'} · ${new Date(r.ts).toLocaleString()}`;
   $('report-bar').textContent = failed ? 'Mission aborted · state reason'
+    : study ? 'Research notes · study session'
     : over > 0 ? 'After-action report · over time'
     : r.plannedMin && sec < r.plannedMin * 60 ? 'After-action report · closed before time'
     : 'After-action report · session complete';
 
-  const facts = [
+  const facts = study ? [
+    ['Destination', r.missionName],
+    ['Cards reviewed', String(r.studied)],
+    ['Recall', `${r.right} of ${r.studied} · ${Math.round((r.right / Math.max(1, r.studied)) * 100)}%`],
+    ['Time', fmtSecs(sec)],
+  ] : [
     ['Destination', r.missionName],
     ['Team', r.team || 'Unassigned'],
     ['Priority', (r.priority || 'routine').toUpperCase()],
@@ -658,7 +676,7 @@ function openReport({ draft, report }) {
 
   $('reason-field').hidden = !failed;
   $('report-reason').value = r.reason ?? '';
-  $('report-text-label').textContent = failed ? 'What happened?' : 'Remarks: what did you get done?';
+  $('report-text-label').textContent = failed ? 'What happened?' : study ? 'Research notes (optional)' : 'Remarks: what did you get done?';
   $('report-text').value = r.text ?? '';
   $('complete-field').hidden = failed || !mission;
   $('report-complete').checked = !!r.completed;
@@ -972,10 +990,11 @@ function renderReports() {
     const title = document.createElement('div');
     title.className = 'item-title';
     title.textContent = r.missionName;
-    if (r.aborted || r.completed) {
+    if (r.aborted || r.completed || r.kind === 'study') {
       const tag = document.createElement('span');
       tag.className = r.aborted ? 'item-tag' : '';
-      tag.textContent = r.aborted ? ` — aborted${r.reason ? `: ${r.reason}` : ''}` : ' — accomplished';
+      tag.textContent = r.aborted ? ` — aborted${r.reason ? `: ${r.reason}` : ''}`
+        : r.kind === 'study' ? ` — study: ${r.right}/${r.studied} recalled` : ' — accomplished';
       title.appendChild(tag);
     }
     const meta = document.createElement('div');
@@ -1104,6 +1123,7 @@ function renderAll() {
   renderMissions();
   renderReports();
   renderRank();
+  if (typeof renderArchive === 'function') renderArchive(); // archive.js loads after this file
 }
 
 /* ================================================================
@@ -1160,12 +1180,17 @@ $('import-input').addEventListener('change', async e => {
       sub: `Source: ${file.name}`,
       bar: 'Archive overwrite pending',
       meta: `${data.missions.length} missions · ${data.reports.length} reports\nTransfer number ${errorNumber()}`,
-      message: 'All missions and reports on this device will be replaced with the contents of this file.',
+      message: 'All missions, reports and archive progress on this device will be replaced with the contents of this file.',
       ok: 'Overwrite',
       cancel: 'Abort transfer',
     });
     if (!ok) return;
-    state = { ...defaultState(), ...data, active: state.active, pending: state.pending };
+    const base = defaultState();
+    state = {
+      ...base, ...data, active: state.active, pending: state.pending,
+      settings: { ...base.settings, ...data.settings },
+      study: { ...base.study, ...data.study, active: state.study.active },
+    };
     save();
     renderAll();
     await sysAlert({

@@ -15,7 +15,7 @@ const noErrors = page => assert.deepEqual(page.errors, [], 'page errors or nativ
 test('every view loads without errors or sideways scrolling (phone and desktop)', async () => {
   for (const phone of [true, false]) {
     const page = await env.open(baseState(), { phone });
-    for (const view of ['dial', 'missions', 'reports', 'rank']) {
+    for (const view of ['dial', 'missions', 'reports', 'archive', 'rank']) {
       await page.click(`.tabbar [data-view=${view}]`);
       const [scrollW, innerW] = await page.evaluate(() => [document.documentElement.scrollWidth, innerWidth]);
       assert.ok(scrollW <= innerW, `${view} overflows on ${phone ? 'phone' : 'desktop'}: ${scrollW} > ${innerW}`);
@@ -205,6 +205,146 @@ test('focus chart shows the last 14 days with a target line', async () => {
   await page.click('.tabbar [data-view=reports]');
   assert.equal(await page.locator('#focus-chart .col').count(), 14);
   assert.equal(await page.locator('#focus-chart .target').count(), 1);
+  noErrors(page);
+  await page.context().close();
+});
+
+/* ---------- Dr Jackson's Archive ---------- */
+const studyDeck = async (page, deck) => {
+  await page.click('.tabbar [data-view=archive]');
+  await page.click(`#deck-list li[data-deck=${deck}] .study-btn`);
+  await page.waitForSelector('#study-dialog[open]');
+};
+const answer = async (page, gotIt) => {
+  await page.click('#study-reveal');
+  await page.click(gotIt ? '#study-got' : '#study-miss');
+};
+// Make the "can this device draw runes/hieroglyphs?" check give a fixed answer, then reload.
+const forceGlyphs = async (page, support) => {
+  await page.context().addInitScript(s => { window.SGC_GLYPH_SUPPORT = s; }, support);
+  await page.reload();
+};
+
+test('a study session dials the gate, schedules cards and files a report worth 1 pt', async () => {
+  const page = await env.open();
+  await studyDeck(page, 'greek');
+  assert.match(await page.textContent('#study-sub'), /card 1 of 10/, 'a new deck offers 10 new cards');
+  assert.equal(await page.locator('#gate .chevron.locked').count(), 7, 'the gate dialled');
+  await answer(page, true);
+  await answer(page, false);
+  await page.click('#study-end');
+  await page.waitForSelector('#report-dialog[open]');
+  assert.equal(await page.textContent('#report-title'), 'Archive study report');
+  assert.match(await page.textContent('#report-facts'), /1 of 2 · 50%/);
+  assert.equal(await page.isVisible('#complete-field'), false);
+  await page.click('#report-file');
+  await page.waitForState(s => s.reports.length === 1);
+
+  const s = await page.state();
+  const tomorrow = new Date(); tomorrow.setHours(0, 0, 0, 0); tomorrow.setDate(tomorrow.getDate() + 1);
+  assert.deepEqual(s.study.cards['greek-alpha'], { box: 1, due: tomorrow.getTime(), seen: 1, right: 1 });
+  assert.equal(s.study.cards['greek-beta'].box, 0);
+  assert.ok(s.study.cards['greek-beta'].due <= Date.now(), 'a missed card is due again straight away');
+  assert.equal(s.study.active, null);
+  assert.equal(s.reports[0].kind, 'study');
+  assert.equal(s.missions[0].sessions, 0, 'study does not touch missions');
+  assert.equal(await page.textContent('#rank-points'), '1');
+  assert.equal(await page.isVisible('#dial-btn'), true, 'gate back to idle');
+  noErrors(page);
+  await page.context().close();
+});
+
+test('due cards come back first and cards not yet due stay away', async () => {
+  const past = Date.now() - 86400000, future = Date.now() + 5 * 86400000;
+  const page = await env.open(baseState({ study: { active: null, cards: {
+    'greek-omega': { box: 2, due: past, seen: 2, right: 2 },
+    'greek-alpha': { box: 3, due: future, seen: 3, right: 3 },
+  } } }));
+  await page.click('.tabbar [data-view=archive]');
+  assert.match(await page.textContent('#deck-list li[data-deck=greek] .item-meta'), /^1 due · 22 new/);
+  await studyDeck(page, 'greek');
+  const { queue } = (await page.state()).study.active;
+  assert.equal(queue[0], 'greek-omega');
+  assert.ok(!queue.includes('greek-alpha'));
+  assert.equal(queue.length, 11);
+  noErrors(page);
+  await page.context().close();
+});
+
+test('nothing due shows an in-world notice and dials nothing', async () => {
+  const future = Date.now() + 5 * 86400000;
+  const cards = Object.fromEntries(['alpha', 'beta', 'gamma', 'delta', 'epsilon', 'zeta', 'eta', 'theta', 'iota', 'kappa', 'lambda', 'mu', 'nu', 'xi',
+    'omicron', 'pi', 'rho', 'sigma', 'tau', 'upsilon', 'phi', 'chi', 'psi', 'omega'].map(l => [`greek-${l}`, { box: 3, due: future, seen: 3, right: 3 }]));
+  const page = await env.open(baseState({ study: { active: null, cards } }));
+  await page.click('.tabbar [data-view=archive]');
+  await page.click('#deck-list li[data-deck=greek] .study-btn');
+  await page.waitForSelector('#alert-dialog[open]');
+  assert.equal(await page.textContent('#alert-title'), 'Archive current');
+  await page.click('#alert-ok');
+  assert.equal((await page.state()).study.active, null);
+  noErrors(page);
+  await page.context().close();
+});
+
+test('study is blocked while a focus wormhole is open', async () => {
+  const page = await env.open(baseState({ active: openWormhole(60, 38) }));
+  await page.click('.tabbar [data-view=archive]');
+  await page.click('#deck-list li[data-deck=latin] .study-btn');
+  await page.waitForSelector('#alert-dialog[open]');
+  assert.equal(await page.textContent('#alert-title'), 'Gate in use');
+  await page.click('#alert-ok');
+  const s = await page.state();
+  assert.ok(!s.study?.active, 'no study session started');
+  assert.ok(s.active, 'the focus session is untouched');
+  noErrors(page);
+  await page.context().close();
+});
+
+test('a myth studies only its linked cards, and a reload resumes the review', async () => {
+  const page = await env.open();
+  await page.click('.tabbar [data-view=archive]');
+  await page.click('.myth[data-myth=tyr] summary');
+  await page.click('.myth[data-myth=tyr] .study-btn');
+  await page.waitForSelector('#study-dialog[open]');
+  assert.deepEqual((await page.state()).study.active.queue, ['rune-tiwaz', 'rune-naudiz', 'rune-gebo']);
+  await answer(page, true);
+  await page.keyboard.press('Escape');
+  assert.equal(await page.isVisible('#study-dialog'), true, 'Escape does not drop the session');
+
+  await page.reload();
+  await page.waitForSelector('#study-dialog[open]');
+  assert.match(await page.textContent('#study-sub'), /card 2 of 3/);
+  await page.click('#study-reveal');
+  await page.keyboard.press('2');
+  await answer(page, false);
+  await page.waitForSelector('#report-dialog[open]');
+  assert.match(await page.textContent('#report-facts'), /2 of 3/);
+  await page.click('#report-file');
+  await page.waitForState(s => s.reports.length === 1 && s.study.active === null);
+  noErrors(page);
+  await page.context().close();
+});
+
+test('runes and hieroglyphs use Unicode, with a text fallback when the device has no font', async () => {
+  const page = await env.open();
+  await forceGlyphs(page, { runic: false, hiero: true });
+  await studyDeck(page, 'runes');
+  assert.match(await page.textContent('#study-front'), /^Rune for the sound "f"$/);
+  assert.equal(await page.isVisible('#study-note'), true);
+  await page.click('#study-end');
+  await page.waitForSelector('#study-dialog', { state: 'hidden' });
+
+  await page.click('.tabbar [data-view=archive]');
+  await page.click('#deck-list li[data-deck=hiero] summary');
+  const owl = page.locator('#deck-list li[data-deck=hiero] .chip-front.glyph', { hasText: '\u{13153}' });
+  await owl.waitFor(); // the card list fills when it is first opened
+  assert.equal(await owl.count(), 1, 'hieroglyphs drawn as Unicode when supported');
+
+  await forceGlyphs(page, { runic: true, hiero: true });
+  await studyDeck(page, 'runes');
+  assert.equal(await page.textContent('#study-front'), 'ᚠ');
+  assert.equal(await page.getAttribute('#study-front', 'class'), 'study-front glyph');
+  assert.equal(await page.isVisible('#study-note'), false);
   noErrors(page);
   await page.context().close();
 });

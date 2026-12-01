@@ -21,7 +21,7 @@ process.stdin.on('end', () => {
   } catch { /* no input is fine */ }
 
   // Fingerprint of everything the tests cover.
-  const files = ['index.html', 'styles.css', 'app.js', 'sw.js', 'manifest.webmanifest', 'icon.svg'];
+  const files = ['index.html', 'styles.css', 'app.js', 'archive-data.js', 'archive.js', 'sw.js', 'manifest.webmanifest', 'icon.svg'];
   const testDir = path.join(root, 'tests');
   if (fs.existsSync(testDir)) files.push(...fs.readdirSync(testDir).filter(f => f.endsWith('.js')).sort().map(f => `tests/${f}`));
   const hash = crypto.createHash('sha256');

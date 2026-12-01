@@ -132,6 +132,27 @@
       </div>
     </section>
 
+    <!-- ARCHIVE: language and mythology study -->
+    <section id="view-archive" class="view">
+      <div class="screen">
+        <div class="screen-title">SGC archive · research notes of Dr Jackson · <span>09 · 31447</span></div>
+        <div class="screen-tabrow"><h2 class="screen-tab" id="archive-title">Language archive</h2><span class="tab-ticks" aria-hidden="true"></span></div>
+        <div class="screen-body">
+          <div class="screen-main">
+            <ul id="deck-list" class="list deck-list"></ul>
+          </div>
+          <aside class="screen-side">
+            <div class="side-box"><div class="side-label">Study record</div><dl class="stats" id="archive-stats"></dl></div>
+          </aside>
+        </div>
+        <div class="screen-data">
+          <div class="data-label">Mythology files</div>
+          <div id="myth-list" class="myth-list"></div>
+        </div>
+        <div class="screen-footer"><span class="ruler" aria-hidden="true"></span><span>▶ Cards due: <b id="archive-due">0</b></span></div>
+      </div>
+    </section>
+
     <!-- RANK / SETTINGS -->
     <section id="view-rank" class="view">
       <div class="screen">
@@ -168,6 +189,7 @@
     <button data-view="dial" class="active"><span aria-hidden="true">◎</span>Dial</button>
     <button data-view="missions"><span aria-hidden="true">☰</span>Missions</button>
     <button data-view="reports"><span aria-hidden="true">✎</span>Reports</button>
+    <button data-view="archive"><span aria-hidden="true">☥</span>Archive</button>
     <button data-view="rank"><span aria-hidden="true">★</span>Rank</button>
   </nav>
 
@@ -219,6 +241,41 @@
     </form>
   </dialog>
 
+  <!-- Archive study session: one flashcard at a time -->
+  <dialog id="study-dialog" class="sys-alert notice study" aria-labelledby="study-title">
+    <div class="alert-frame">
+      <div class="alert-head">
+        <span class="ladder" aria-hidden="true"></span>
+        <div class="alert-head-text">
+          <div class="alert-title" id="study-title">Archive study</div>
+          <div class="alert-sub" id="study-sub"></div>
+        </div>
+        <span class="ladder" aria-hidden="true"></span>
+      </div>
+      <div class="alert-bar">
+        <span id="study-prompt"></span>
+        <span class="alert-icon" aria-hidden="true"><i></i><i></i><b></b></span>
+      </div>
+    </div>
+    <div class="alert-frame alert-body">
+      <div class="study-card">
+        <div class="study-front" id="study-front"></div>
+        <p class="study-note" id="study-note" hidden>Glyph not available on this device · showing its name</p>
+        <div class="study-back" id="study-back" hidden aria-live="polite">
+          <div class="study-answer" id="study-answer"></div>
+          <div class="study-detail" id="study-detail"></div>
+        </div>
+      </div>
+      <div class="progress study-progress"><div id="study-progress"></div></div>
+      <div class="alert-actions study-actions">
+        <button type="button" id="study-reveal" class="alert-btn ok">Reveal</button>
+        <button type="button" id="study-miss" class="alert-btn miss-btn" hidden aria-keyshortcuts="1">Missed</button>
+        <button type="button" id="study-got" class="alert-btn ok" hidden aria-keyshortcuts="2">Got it</button>
+        <button type="button" id="study-end" class="alert-btn end-btn">End session</button>
+      </div>
+    </div>
+  </dialog>
+
   <!-- System alert panel: replaces the browser's alert()/confirm() -->
   <dialog id="alert-dialog" class="sys-alert" aria-labelledby="alert-title">
     <form method="dialog">
@@ -248,5 +305,7 @@
   </dialog>
 
   <script src="app.js"></script>
+  <script src="archive-data.js"></script>
+  <script src="archive.js"></script>
 </body>
 </html>

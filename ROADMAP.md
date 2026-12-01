@@ -6,7 +6,11 @@ Move items to "Shipped" when they go live, and add new ideas as they come up.
 ## Next
 
 ### Dr Jackson's Archive: language and mythology study
-A study section in the spirit of Dr Jackson's research notes. **Plan it in plan mode before writing code.**
+A study section in the spirit of Dr Jackson's research notes.
+**Status: v1 built on branch `claude/zealous-hawking-5msbhr`, waiting for `/ship`.** It has four decks (Greek, Elder
+Futhark runes, Egyptian one-sound hieroglyphs, Latin phrases), 14 myths, Leitner spaced repetition, and study sessions
+that dial the gate and earn 1 pt. Runes and hieroglyphs use Unicode and system fonts, with a text fallback.
+Possible follow-ups: more decks (Phoenician, Linear B, Ogham), and bringing a missed card back later in the same session.
 - Flashcards for real-world ancient writing and languages, for example Egyptian hieroglyph basics,
   the Greek alphabet, Norse runes and Latin phrases.
 - Short mythology entries (Egyptian, Norse, Greek, Arthurian and others) that link to the cards.
@@ -22,12 +26,9 @@ A study section in the spirit of Dr Jackson's research notes. **Plan it in plan 
 - Spoken-style call-outs while dialling ("Chevron one encoded…", "Chevron seven locked!").
 - An "unscheduled off-world activation" alarm for overtime or aborts.
 
-## Small fixes
-- `tests/screenshots.js` sample data: give "Survey ruins on P3X-000" focus minutes that match its sessions
-  (it shows 10 sessions but 0 min).
-
 ## Housekeeping
-- Run `/simplify` and split `app.js` (about 1,100 lines) into smaller files once features settle.
+- Run `/simplify` and split `app.js` (about 1,200 lines) into smaller files once features settle. The Archive already
+  lives in its own `archive.js`, which shows the pattern.
 - Try a pull-request workflow: Claude opens the PR, the owner reviews and merges on GitHub.
 
 ## Shipped
