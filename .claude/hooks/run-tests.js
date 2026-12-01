@@ -14,9 +14,10 @@ const say = msg => process.stdout.write(JSON.stringify({ systemMessage: msg }));
 let input = '';
 process.stdin.on('data', d => (input += d));
 process.stdin.on('end', () => {
+  // Already continuing because of this hook: still run, but only warn so it can't loop forever.
+  let retry = false;
   try {
-    // Already continuing because of this hook: don't loop forever.
-    if (JSON.parse(input || '{}').stop_hook_active) process.exit(0);
+    retry = !!JSON.parse(input || '{}').stop_hook_active;
   } catch { /* no input is fine */ }
 
   // Fingerprint of everything the tests cover.
@@ -40,7 +41,14 @@ process.stdin.on('end', () => {
   }
 
   const run = spawnSync(process.execPath, ['--test'], { cwd: root, encoding: 'utf8', timeout: 200000 });
-  const out = `${run.stdout}\n${run.stderr}`;
+  if (run.error || run.signal) {
+    const why = run.error?.code === 'ETIMEDOUT' || run.signal ? 'timed out after 200 seconds' : `could not start (${run.error.message})`;
+    const msg = `The test run ${why}. Run \`node --test\` to investigate.`;
+    if (retry) { say(`WARNING: ${msg}`); process.exit(0); }
+    process.stderr.write(msg);
+    process.exit(2);
+  }
+  const out = `${run.stdout ?? ''}\n${run.stderr ?? ''}`;
   if (run.status === 0) {
     fs.writeFileSync(stamp, fingerprint);
     const passed = out.match(/^# pass (\d+)/m)?.[1];
@@ -50,6 +58,10 @@ process.stdin.on('end', () => {
   // Each failing test: its "not ok" line plus the detail block under it.
   const lines = out.split('\n');
   const failing = lines.flatMap((l, i) => (/^not ok/.test(l) ? lines.slice(i, i + 14) : [])).slice(0, 60).join('\n');
+  if (retry) {
+    say('WARNING: the Mission Control test suite is still failing. Run `node --test` for details.');
+    process.exit(0);
+  }
   process.stderr.write(`The test suite failed. Fix the app (or the test, if the behaviour change was intended) before finishing.\nRun \`node --test\` to see full output.\n\n${failing || out.slice(-3000)}`);
   process.exit(2);
 });

@@ -1,6 +1,6 @@
 ---
 name: ship
-description: Prepare the current branch of SGC Mission Control for release and merge it into main. Bumps the service-worker cache, runs the test suite, takes phone and desktop screenshots for review, and merges only after the user confirms. Use when the user types /ship or asks to ship, release or publish a change.
+description: Prepare the current branch of SGC Mission Control for release and merge it into main. Bumps the service-worker cache, runs the test suite, takes phone and desktop screenshots for review, and merges only after the user confirms. Runs only when the user types /ship.
 disable-model-invocation: true
 ---
 
@@ -12,12 +12,13 @@ first problem. Report it in plain language instead of working around it.
 
 ## 1. Check the branch
 
-- Run `git status` and `git branch --show-current`.
-- If on `main` with uncommitted changes, create a branch first (`git checkout -b <short-descriptive-name>`).
-  Never commit release work directly to `main`.
-- If there is nothing to ship (no commits ahead of `main` and no uncommitted changes), say so and stop.
-- Fetch the latest `main` (`git fetch origin main`) and see what is shipping: `git log --oneline FETCH_HEAD..HEAD`
-  and `git diff --stat FETCH_HEAD`.
+- Run `git status` and `git branch --show-current`, then fetch the latest `main` with `git fetch origin main`.
+- If on `main` with uncommitted changes **or** with commits not yet on the remote (`git log --oneline FETCH_HEAD..HEAD`
+  is not empty), move the work to a branch first: `git checkout -b <short-descriptive-name>`, then
+  `git branch -f main FETCH_HEAD` so local `main` matches the remote again. Never commit or push release work
+  directly to `main`.
+- If there is nothing to ship (no commits ahead of `FETCH_HEAD` and no uncommitted changes), say so and stop.
+- See what is shipping: `git log --oneline FETCH_HEAD..HEAD` and `git diff --stat FETCH_HEAD`.
 
 ## 2. Bump the service-worker cache
 
@@ -45,7 +46,7 @@ Installed copies of the app only pick up new files when `CACHE` in `sw.js` chang
 ## 5. Commit and push the branch
 
 - Commit any remaining changes (including the cache bump) with a clear message.
-- Push the branch: `git push -u origin <branch>`.
+- Push the branch: `git push -u origin <branch>`. Never push `main` here; that only happens in step 7.
 
 ## 6. Ask before merging
 
@@ -59,8 +60,10 @@ unless their /ship request already said to merge.
 
 ## 7. Merge and confirm
 
-- `git checkout main`, `git merge --ff-only <branch>`. If fast-forward is not possible, rebase the branch onto
-  the latest `main`, re-run `node --test`, then merge.
+- Fetch again (`git fetch origin main`), since another device may have shipped meanwhile.
+- If `git merge-base --is-ancestor FETCH_HEAD HEAD` fails, the branch is behind the remote `main`: rebase it onto
+  `FETCH_HEAD`, re-run `node --test`, and push the branch again before continuing.
+- `git checkout -B main FETCH_HEAD`, then `git merge --ff-only <branch>`.
 - `git push origin main`.
 - Tell the user it's live within a couple of minutes, and remind them that installed copies update after the
   app is opened once and then reopened.

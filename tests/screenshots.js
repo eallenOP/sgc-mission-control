@@ -47,7 +47,10 @@ function sampleState(extra) {
         await page.screenshot({ path: file, fullPage: phone });
         shots.push(file);
       }
-      if (page.errors.length) console.error(`${device} page errors:`, page.errors);
+      if (page.errors.length) {
+        console.error(`${device} page errors:`, page.errors);
+        process.exitCode = 1;
+      }
       await page.context().close();
 
       // A session in progress, 12 minutes in.

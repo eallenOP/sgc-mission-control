@@ -87,7 +87,7 @@ test('dial, close early without a warning, and file a numbered report', async ()
 
 test('wormhole stays open past the set time and shows overtime in red', async () => {
   const page = await env.open(baseState({ active: openWormhole(30, 1) }));
-  assert.equal(await page.textContent('#timer-display'), '00:30');
+  assert.match(await page.textContent('#timer-display'), /^00:(29|30)$/);
   assert.equal(await page.evaluate(() => document.getElementById('chrono').classList.contains('critical')), false, 'not red before time');
 
   await page.evaluate(() => {

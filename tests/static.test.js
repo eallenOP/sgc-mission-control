@@ -17,9 +17,13 @@ test('every file the service worker caches exists', () => {
   for (const f of files) if (f !== './') assert.ok(fs.existsSync(path.join(ROOT, f)), `${f} is cached but missing`);
 });
 
+// URLs that are identifiers, not network requests.
+const ALLOWED_URLS = ['http://www.w3.org/2000/svg'];
+
 test('no external network resources (privacy rule)', () => {
   for (const f of ['index.html', 'styles.css', 'app.js', 'sw.js', 'manifest.webmanifest']) {
-    assert.doesNotMatch(read(f), /(src|href)=["']https?:|url\(["']?https?:|@import|fetch\(["']https?:/, `${f} loads something from the network`);
+    const urls = (read(f).match(/https?:\/\/[^\s'"`)]+/g) ?? []).filter(u => !ALLOWED_URLS.includes(u));
+    assert.deepEqual(urls, [], `${f} contains network URLs`);
   }
 });
 
