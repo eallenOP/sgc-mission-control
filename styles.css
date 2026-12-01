@@ -17,6 +17,12 @@
   --ok: #3cdc8c;
   --mono: ui-monospace, "SF Mono", Menlo, Consolas, "Liberation Mono", monospace;
   --cut: 10px;            /* clipped panel corners */
+  --teal: #37d6d0;        /* general-purpose screens and alerts */
+  --teal-dim: #1b6f73;
+  --teal-mark: #26b0aa;   /* chart bars (validated vs #020d10) */
+  --sand: #e9e3a1;        /* screen text */
+  --khaki: #a89f6a;       /* sidebar boxes */
+  --alarm: #ff4a2a;
   color-scheme: dark;
 }
 
@@ -56,7 +62,7 @@ body { padding-bottom: calc(72px + env(safe-area-inset-bottom)); }
 main { max-width: 1000px; margin: 0 auto; padding: 12px; }
 .view { display: none; }
 .view.active { display: block; }
-#view-missions, #view-reports, #view-rank { max-width: 680px; margin: 0 auto; }
+
 
 h2, h3 {
   font-size: .85rem; letter-spacing: .2em; text-transform: uppercase; color: var(--cyan);
@@ -215,14 +221,115 @@ dialog {
 dialog::backdrop { background: rgba(0,4,12,.75); }
 dialog h2 { margin-top: 0; color: var(--red); text-shadow: 0 0 6px var(--red); }
 
+/* ---------- Active gate chronometer ---------- */
+.chrono { margin-top: 12px; cursor: zoom-in; -webkit-tap-highlight-color: transparent; }
+.chrono:focus-visible { outline: 1px solid var(--chrono-green, #23a383); }
+#chrono-svg { display: block; width: 100%; height: auto; max-height: 70vh; margin: 0 auto; }
+.chrono.full {
+  position: fixed; inset: 0; z-index: 100; margin: 0; background: #000; cursor: zoom-out;
+  display: flex; align-items: center; justify-content: center; padding: env(safe-area-inset-top) 12px env(safe-area-inset-bottom);
+}
+.chrono.full #chrono-svg { max-height: 100vh; max-width: 100vw; }
+#chrono-svg .frame { fill: #010806; stroke: #23a383; stroke-width: 3; stroke-linejoin: round; }
+#chrono-svg .frame-thin { fill: none; stroke: #1a7d64; stroke-width: 2; }
+#chrono-svg .tab { fill: #0d5442; stroke: #23a383; stroke-width: 2; }
+#chrono-svg .title-box { fill: #010806; stroke: #b9d6f0; stroke-width: 1.5; }
+#chrono-svg .title { fill: #cfe2f5; font: 700 13px var(--mono); letter-spacing: 3px; }
+#chrono-svg .hatch { fill: url(#chrono-hatch); }
+#chrono-svg .bevel { fill: none; stroke: #23a383; stroke-width: 3; }
+#chrono-svg .beam { stroke: #3fb8d8; stroke-width: 4; filter: drop-shadow(0 0 3px #3fb8d8); }
+#chrono-svg .digits {
+  fill: #b9d8ff; font: 300 86px system-ui, -apple-system, "Segoe UI", Roboto, sans-serif;
+  font-variant-numeric: tabular-nums; text-anchor: middle; dominant-baseline: central;
+  filter: drop-shadow(0 0 6px rgba(150,200,255,.45));
+}
+.chrono.idle #chrono-svg .digits { fill: #4f6f8f; filter: none; }
+#chrono-svg .field-label { fill: #a89f6a; font: 700 10px var(--mono); letter-spacing: 2px; text-anchor: end; dominant-baseline: central; }
+#chrono-svg .field { fill: #070d0b; stroke: #4f4a30; stroke-width: 1.5; }
+#chrono-svg .field-val { fill: #8fb6e0; font: 12px var(--mono); text-anchor: middle; dominant-baseline: central; }
+#chrono-svg .small { fill: #a89f6a; font: 8px var(--mono); letter-spacing: 1px; }
+#chrono-svg .mode-box { fill: #010806; stroke: #1a7d64; stroke-width: 1.5; }
+#chrono-svg .mode { fill: #9fc0e0; font: 700 11px var(--mono); letter-spacing: 3px; text-anchor: middle; dominant-baseline: central; }
+#chrono-svg .comb { stroke: #23a383; stroke-width: 3; }
+
+/* ---------- General-purpose screen ----------
+ * Rounded teal frame, title bar with a system code, filled tab, main area with a
+ * khaki sidebar, a data strip and a ruler footer. Re-maps the colour variables so
+ * cards and lists inside pick up the teal/sand scheme. */
+.screen {
+  --line: var(--teal-dim); --line-dim: #12454a; --cyan: var(--teal); --cyan-bright: var(--sand);
+  --muted: #79a9a5; --panel: #031417; --panel-2: #062126; --text: var(--sand);
+  border: 2px solid var(--teal); border-radius: 16px; padding: 10px;
+  background: #020d10; box-shadow: 0 0 18px rgba(55,214,208,.3), inset 0 0 24px rgba(55,214,208,.08);
+  display: flex; flex-direction: column; gap: 10px;
+}
+.screen-title {
+  border: 2px solid var(--teal); border-radius: 6px 6px 0 0; padding: 4px 10px;
+  font-size: .68rem; letter-spacing: .2em; text-transform: uppercase; color: var(--sand);
+}
+.screen-title span { color: var(--teal); }
+.screen-tabrow { display: flex; align-items: flex-end; gap: 0; border-bottom: 2px solid var(--teal); }
+.screen-tab {
+  margin: 0; border: none; padding: 5px 22px 4px 12px; font-size: .72rem; letter-spacing: .2em;
+  background: var(--teal); color: #021012; font-weight: 700;
+  clip-path: polygon(0 0, calc(100% - 14px) 0, 100% 100%, 0 100%);
+}
+.tab-ticks { flex: 1; height: 10px; margin: 0 0 4px 10px; background: repeating-linear-gradient(90deg, var(--teal-dim) 0 2px, transparent 2px 14px); }
+.screen-body { display: grid; grid-template-columns: minmax(0, 1fr); gap: 10px; }
+@media (min-width: 720px) { .screen-body { grid-template-columns: minmax(0, 1fr) 190px; } }
+.screen-main { min-width: 0; }
+.screen-main > .card:first-child { margin-top: 0; }
+.screen-side { display: grid; grid-template-columns: repeat(auto-fit, minmax(150px, 1fr)); gap: 10px; align-content: start; }
+.side-box { border: 2px solid var(--khaki); padding: 6px 8px; background: #050f0c; }
+.side-label { color: var(--khaki); font-size: .66rem; letter-spacing: .18em; text-transform: uppercase; border-bottom: 1px solid #4f4a30; padding-bottom: 4px; margin-bottom: 6px; }
+.stats { margin: 0; display: grid; grid-template-columns: 1fr auto; gap: 3px 8px; font-size: .7rem; text-transform: uppercase; letter-spacing: .08em; }
+.stats dt { color: var(--muted); overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.stats dd { margin: 0; color: var(--sand); text-align: right; font-variant-numeric: tabular-nums; }
+.stats dd.crit { color: var(--alarm); }
+.stats dd.warn { color: var(--amber); }
+.screen-data { border: 2px solid var(--teal); padding: 8px 10px; }
+.screen-data .list { margin-bottom: 0; }
+.data-label { font-size: .66rem; letter-spacing: .2em; text-transform: uppercase; color: var(--teal); margin-bottom: 4px; }
+.screen-data .completed summary { margin-top: 0; }
+.screen-footer { display: flex; align-items: center; gap: 12px; font-size: .68rem; letter-spacing: .18em; text-transform: uppercase; color: var(--teal); }
+.screen-footer b { color: var(--sand); font-weight: normal; }
+.ruler {
+  flex: 1; height: 12px;
+  background:
+    repeating-linear-gradient(90deg, var(--teal) 0 2px, transparent 2px 40px) bottom / 100% 12px no-repeat,
+    repeating-linear-gradient(90deg, var(--teal-dim) 0 1px, transparent 1px 8px) bottom / 100% 6px no-repeat;
+}
+.screen .big { color: var(--sand); text-shadow: 0 0 8px rgba(233,227,161,.4); }
+.screen .progress div { background: linear-gradient(90deg, var(--teal-dim), var(--teal)); box-shadow: 0 0 8px var(--teal); }
+.screen button.primary { background: #0a3438; color: var(--sand); border-color: var(--teal); box-shadow: inset 0 0 10px rgba(55,214,208,.4); text-shadow: none; }
+
+/* focus chart */
+.chart-head { font-size: .66rem; letter-spacing: .16em; text-transform: uppercase; color: var(--muted); margin-bottom: 4px; }
+.chart-wrap { position: relative; border: 2px solid var(--teal-dim); background: #01090b; }
+#focus-chart { display: block; width: 100%; height: auto; }
+#focus-chart .grid { stroke: #0f3a3d; stroke-width: 1; stroke-dasharray: 2 4; }
+#focus-chart .axis { stroke: var(--teal-dim); stroke-width: 1; }
+#focus-chart .ytick { fill: var(--muted); font: 10px var(--mono); text-anchor: end; dominant-baseline: middle; }
+#focus-chart .xbox { fill: #031417; stroke: var(--teal-dim); }
+#focus-chart .xtick { fill: var(--muted); font: 10px var(--mono); text-anchor: middle; dominant-baseline: middle; }
+#focus-chart .xtick.today { fill: var(--sand); }
+#focus-chart .bar { fill: var(--teal-mark); }
+#focus-chart .col:hover .bar, #focus-chart .col.active .bar { fill: var(--teal); filter: drop-shadow(0 0 4px var(--teal)); }
+#focus-chart .col:hover .xbox, #focus-chart .col.active .xbox { stroke: var(--teal); }
+#focus-chart .hit { fill: transparent; cursor: pointer; }
+#focus-chart .target { stroke: var(--amber); stroke-width: 1.5; stroke-dasharray: 3 5; }
+#focus-chart .target-label { fill: var(--amber); font: 10px var(--mono); text-anchor: end; }
+.chart-tip {
+  position: absolute; pointer-events: none; transform: translate(-50%, -100%);
+  background: #031417; border: 1px solid var(--teal); color: var(--sand); padding: 4px 8px;
+  font-size: .7rem; text-transform: uppercase; letter-spacing: .08em; white-space: nowrap;
+  box-shadow: 0 0 8px rgba(55,214,208,.35);
+}
+
 /* ---------- System alert panel ----------
  * A second console style: teal double-line frames, pale yellow block text,
  * red headline. Used for confirmations, warnings and errors. */
 .sys-alert {
-  --teal: #37d6d0;
-  --teal-dim: #1b6f73;
-  --sand: #e9e3a1;
-  --alarm: #ff4a2a;
   background: #020d10; color: var(--sand);
   border: none; padding: 10px; width: min(94vw, 520px);
   box-shadow: 0 0 0 2px var(--teal), 0 0 0 6px #020d10, 0 0 0 8px var(--teal), 0 0 30px rgba(55,214,208,.45);

@@ -60,52 +60,105 @@
         </div>
         <label class="toggle"><input id="sound-toggle" type="checkbox" checked> Sound</label>
       </div>
+
+      <div class="chrono" id="chrono" role="button" tabindex="0" aria-label="Active gate chronometer. Activate for full screen.">
+        <svg id="chrono-svg" viewBox="0 0 600 330" aria-hidden="true"></svg>
+        <span class="visually-hidden" id="chrono-live" aria-live="off"></span>
+      </div>
     </section>
 
     <!-- MISSIONS -->
-    <section id="view-missions" class="view" aria-labelledby="missions-title">
-      <h2 id="missions-title">Active missions</h2>
-      <form id="mission-form" class="card">
-        <input id="mission-name" placeholder="Mission objective" required maxlength="120" autocomplete="off">
-        <textarea id="mission-brief" placeholder="Briefing notes (optional)" rows="2" maxlength="1000"></textarea>
-        <div class="form-row">
-          <select id="mission-priority" aria-label="Priority">
-            <option value="routine">Routine</option>
-            <option value="priority">Priority</option>
-            <option value="critical">Critical</option>
-          </select>
-          <input id="mission-team" placeholder="Team (e.g. Home, Study)" maxlength="40" autocomplete="off">
-          <button class="primary" type="submit">Add</button>
+    <section id="view-missions" class="view">
+      <div class="screen">
+        <div class="screen-title">SGC mission systems · roster · <span>04 · 84465</span></div>
+        <div class="screen-tabrow"><h2 class="screen-tab" id="missions-title">Active mission roster</h2><span class="tab-ticks" aria-hidden="true"></span></div>
+        <div class="screen-body">
+          <div class="screen-main">
+            <form id="mission-form" class="card">
+              <input id="mission-name" placeholder="Mission objective" required maxlength="120" autocomplete="off">
+              <textarea id="mission-brief" placeholder="Briefing notes (optional)" rows="2" maxlength="1000"></textarea>
+              <div class="form-row">
+                <select id="mission-priority" aria-label="Priority">
+                  <option value="routine">Routine</option>
+                  <option value="priority">Priority</option>
+                  <option value="critical">Critical</option>
+                </select>
+                <input id="mission-team" placeholder="Team (e.g. Home, Study)" maxlength="40" autocomplete="off">
+                <button class="primary" type="submit">Add</button>
+              </div>
+            </form>
+            <ul id="mission-list" class="list"></ul>
+          </div>
+          <aside class="screen-side">
+            <div class="side-box"><div class="side-label">Roster status</div><dl class="stats" id="roster-stats"></dl></div>
+            <div class="side-box"><div class="side-label">Teams</div><dl class="stats" id="team-stats"></dl></div>
+          </aside>
         </div>
-      </form>
-      <ul id="mission-list" class="list"></ul>
-      <details class="completed">
-        <summary>Completed missions (<span id="done-count">0</span>)</summary>
-        <ul id="done-list" class="list"></ul>
-      </details>
+        <div class="screen-data">
+          <details class="completed">
+            <summary>Completed missions (<span id="done-count">0</span>)</summary>
+            <ul id="done-list" class="list"></ul>
+          </details>
+        </div>
+        <div class="screen-footer"><span class="ruler" aria-hidden="true"></span><span>▶ Priority: <b id="roster-priority">Routine</b></span></div>
+      </div>
     </section>
 
     <!-- REPORTS -->
-    <section id="view-reports" class="view" aria-labelledby="reports-title">
-      <h2 id="reports-title">Mission reports</h2>
-      <p class="muted" id="report-summary"></p>
-      <ul id="report-list" class="list"></ul>
+    <section id="view-reports" class="view">
+      <div class="screen">
+        <div class="screen-title">SGC mission systems · reports · <span>07 · 20931</span></div>
+        <div class="screen-tabrow"><h2 class="screen-tab" id="reports-title">Focus energy readings</h2><span class="tab-ticks" aria-hidden="true"></span></div>
+        <div class="screen-body">
+          <div class="screen-main">
+            <div class="chart-head"><span>Minutes off-world per day · last 14 days</span></div>
+            <div class="chart-wrap">
+              <svg id="focus-chart" viewBox="0 0 600 230" role="img" aria-labelledby="reports-title focus-chart-desc"><desc id="focus-chart-desc"></desc></svg>
+              <div class="chart-tip" id="chart-tip" hidden></div>
+            </div>
+            <table class="visually-hidden" id="focus-table"></table>
+          </div>
+          <aside class="screen-side">
+            <div class="side-box"><div class="side-label">Signal stability</div><dl class="stats" id="stability-stats"></dl></div>
+            <div class="side-box"><div class="side-label">Signal strength</div><dl class="stats" id="strength-stats"></dl></div>
+          </aside>
+        </div>
+        <div class="screen-data">
+          <div class="data-label">Mission report log</div>
+          <ul id="report-list" class="list"></ul>
+        </div>
+        <div class="screen-footer"><span class="ruler" aria-hidden="true"></span><span>▶ <span id="report-summary"></span></span></div>
+      </div>
     </section>
 
     <!-- RANK / SETTINGS -->
-    <section id="view-rank" class="view" aria-labelledby="rank-title">
-      <h2 id="rank-title">Service record</h2>
-      <div class="card">
-        <p class="big" id="rank-big">Airman</p>
-        <div class="progress"><div id="rank-progress"></div></div>
-        <p class="muted" id="rank-next"></p>
-        <p class="muted small">Completed mission: 3 pts · Focus session: 1 pt</p>
-      </div>
-      <h3>Your data</h3>
-      <p class="muted small">Everything is stored only in this browser on this device. Use export/import to move it between devices.</p>
-      <div class="button-row">
-        <button id="export-btn">Export data</button>
-        <label class="button-like">Import data<input id="import-input" type="file" accept="application/json" hidden></label>
+    <section id="view-rank" class="view">
+      <div class="screen">
+        <div class="screen-title">SGC personnel records · <span>11 · 60218</span></div>
+        <div class="screen-tabrow"><h2 class="screen-tab" id="rank-title">Service record</h2><span class="tab-ticks" aria-hidden="true"></span></div>
+        <div class="screen-body">
+          <div class="screen-main">
+            <div class="card">
+              <div class="data-label">Current rank</div>
+              <p class="big" id="rank-big">Airman</p>
+              <div class="progress"><div id="rank-progress"></div></div>
+              <p class="muted" id="rank-next"></p>
+              <p class="muted small">Mission accomplished: 3 pts · Focus session: 1 pt</p>
+            </div>
+          </div>
+          <aside class="screen-side">
+            <div class="side-box"><div class="side-label">Commendations</div><dl class="stats" id="service-stats"></dl></div>
+          </aside>
+        </div>
+        <div class="screen-data">
+          <div class="data-label">Data archive</div>
+          <p class="muted small">All records are stored only in this browser on this device. Use export and import to move them between devices.</p>
+          <div class="button-row">
+            <button id="export-btn">Export data</button>
+            <label class="button-like">Import data<input id="import-input" type="file" accept="application/json" hidden></label>
+          </div>
+        </div>
+        <div class="screen-footer"><span class="ruler" aria-hidden="true"></span><span>▶ Clearance level <b id="clearance">1</b></span></div>
       </div>
     </section>
   </main>

@@ -425,6 +425,7 @@ function startTicking() {
   clearInterval(tickHandle);
   tick();
   tickHandle = setInterval(tick, 250);
+  startChronometer();
 }
 
 function tick() {
@@ -454,8 +455,105 @@ function closeWormhole(aborted) {
   gateStatus.textContent = 'Gate idle';
   timerDisplay.textContent = fmt(state.settings.minutes * 60000);
   document.title = 'SGC Mission Control';
+  renderChronometer();
+  setChronoFull(false);
   openDebrief(active, elapsedMin, aborted);
 }
+
+/* ================================================================
+ * Active gate chronometer: counts up from when the wormhole opened
+ * ================================================================ */
+const chronoEl = document.getElementById('chrono');
+const chronoSvg = document.getElementById('chrono-svg');
+const chrono = {};
+let chronoRaf = null;
+let wakeLock = null;
+
+function drawChronometer() {
+  const svg = chronoSvg;
+  const defs = el('defs', {}, svg);
+  const pat = el('pattern', { id: 'chrono-hatch', width: 6, height: 10, patternUnits: 'userSpaceOnUse' }, defs);
+  el('rect', { width: 6, height: 10, fill: '#020c09' }, pat);
+  el('rect', { x: 1, width: 2.5, height: 10, fill: '#5c5a3c' }, pat);
+
+  // outer frame with chamfered corners and two raised tabs on top
+  el('path', { class: 'frame', d: 'M28 20 H196 L206 10 H294 V20 H306 V10 H404 L414 20 H572 L590 38 V300 L572 318 H28 L10 300 V38 Z' }, svg);
+  el('path', { class: 'tab', d: 'M206 10 H294 V24 H214 Z' }, svg);
+  el('path', { class: 'tab', d: 'M306 10 H404 L396 24 H306 Z' }, svg);
+  // top hatch strip with end brackets
+  el('rect', { class: 'hatch', x: 150, y: 32, width: 300, height: 10 }, svg);
+  el('path', { class: 'frame-thin', d: 'M146 30 V44 M454 30 V44' }, svg);
+  // title box
+  el('rect', { class: 'title-box', x: 30, y: 50, width: 540, height: 26 }, svg);
+  chrono.title = el('text', { class: 'title', x: 42, y: 68 }, svg);
+  chrono.title.textContent = 'SGC ACTIVE GATE CHRONOMETER';
+  // upper bevel with hatch
+  el('path', { class: 'bevel', d: 'M20 112 L50 86 H550 L580 112' }, svg);
+  el('rect', { class: 'hatch', x: 70, y: 93, width: 460, height: 9 }, svg);
+  el('line', { class: 'beam', x1: 20, y1: 116, x2: 580, y2: 116 }, svg);
+  // digits
+  chrono.digits = el('text', { class: 'digits', x: 300, y: 172 }, svg);
+  // lower bevel
+  el('line', { class: 'beam', x1: 20, y1: 228, x2: 580, y2: 228 }, svg);
+  el('path', { class: 'bevel', d: 'M20 232 L50 270 H550 L580 232' }, svg);
+  el('rect', { class: 'hatch', x: 150, y: 236, width: 300, height: 6 }, svg);
+  // hours / days fields
+  el('text', { class: 'field-label', x: 200, y: 256 }, svg).textContent = 'HOURS:';
+  el('rect', { class: 'field', x: 206, y: 247, width: 90, height: 18 }, svg);
+  chrono.hours = el('text', { class: 'field-val', x: 251, y: 256 }, svg);
+  el('text', { class: 'field-label', x: 382, y: 256 }, svg).textContent = 'DAYS:';
+  el('rect', { class: 'field', x: 388, y: 247, width: 90, height: 18 }, svg);
+  chrono.days = el('text', { class: 'field-val', x: 433, y: 256 }, svg);
+  // footer: status text, comb, mode box
+  chrono.status1 = el('text', { class: 'small', x: 30, y: 290 }, svg);
+  chrono.status2 = el('text', { class: 'small', x: 30, y: 301 }, svg);
+  for (let i = 0; i < 26; i++) el('line', { class: 'comb', x1: 232 + i * 5.4, y1: 292, x2: 232 + i * 5.4, y2: 312 }, svg);
+  el('path', { class: 'frame-thin', d: 'M222 318 V286 H378 V318' }, svg);
+  el('rect', { class: 'mode-box', x: 420, y: 284, width: 150, height: 24 }, svg);
+  chrono.mode = el('text', { class: 'mode', x: 495, y: 296 }, svg);
+}
+
+const pad = (n, w = 2) => String(n).padStart(w, '0');
+
+function renderChronometer() {
+  const a = state.active;
+  const ms = a ? Math.max(0, Date.now() - a.start) : 0;
+  const cs = Math.floor(ms / 10) % 100;
+  const sec = Math.floor(ms / 1000);
+  chrono.digits.textContent = `${pad(Math.floor(sec / 3600) % 24)}:${pad(Math.floor(sec / 60) % 60)}:${pad(sec % 60)}.${pad(cs)}`;
+  chrono.hours.textContent = Math.floor(sec / 3600);
+  chrono.days.textContent = Math.floor(sec / 86400);
+  chronoEl.classList.toggle('idle', !a);
+  chrono.mode.textContent = a ? 'ACTIVE TIMER' : 'STANDBY';
+  if (a) {
+    const m = state.missions.find(x => x.id === a.missionId);
+    chrono.status1.textContent = `DEST: ${truncate((m ? m.name : 'Free focus').toUpperCase(), 30)}`;
+    chrono.status2.textContent = `CODE ${lockCode(a.address)}`;
+  } else {
+    chrono.status1.textContent = 'GATE STATUS: IDLE';
+    chrono.status2.textContent = 'NO ACTIVE WORMHOLE';
+  }
+}
+
+function chronoLoop() {
+  renderChronometer();
+  chronoRaf = state.active && !document.hidden ? requestAnimationFrame(chronoLoop) : null;
+}
+function startChronometer() { if (!chronoRaf) chronoLoop(); }
+
+async function setChronoFull(full) {
+  chronoEl.classList.toggle('full', full);
+  // keep the screen awake while the full-screen chronometer is showing
+  try {
+    if (full && 'wakeLock' in navigator) wakeLock = await navigator.wakeLock.request('screen');
+    else if (!full && wakeLock) { await wakeLock.release(); wakeLock = null; }
+  } catch { /* wake lock is optional */ }
+}
+chronoEl.addEventListener('click', () => setChronoFull(!chronoEl.classList.contains('full')));
+chronoEl.addEventListener('keydown', e => {
+  if (e.key === 'Enter' || e.key === ' ') { e.preventDefault(); setChronoFull(!chronoEl.classList.contains('full')); }
+  if (e.key === 'Escape') setChronoFull(false);
+});
 
 /* ================================================================
  * Debrief dialog
@@ -638,13 +736,95 @@ function renderMissions() {
   dialMission.replaceChildren(...opts);
   if (active.some(m => m.id === current)) dialMission.value = current;
   if (state.active) dialMission.value = state.active.missionId ?? '';
+
+  const byPri = p => active.filter(m => m.priority === p).length;
+  fillStats('roster-stats', [
+    ['Critical', byPri('critical'), byPri('critical') ? 'crit' : ''],
+    ['Priority', byPri('priority'), byPri('priority') ? 'warn' : ''],
+    ['Routine', byPri('routine')],
+    ['Active', active.length],
+    ['Accomplished', done.length],
+  ]);
+  const teams = {};
+  active.forEach(m => { const t = m.team || 'Unassigned'; teams[t] = (teams[t] || 0) + 1; });
+  const teamRows = Object.entries(teams).sort((a, b) => b[1] - a[1]).slice(0, 6);
+  fillStats('team-stats', teamRows.length ? teamRows : [['No teams', '—']]);
+  $('roster-priority').textContent = byPri('critical') ? 'Critical' : byPri('priority') ? 'Priority' : 'Routine';
+}
+
+// Fill a <dl class="stats"> with [label, value, className?] rows.
+function fillStats(id, rows) {
+  $(id).replaceChildren(...rows.flatMap(([k, v, cls]) => {
+    const dt = document.createElement('dt');
+    dt.textContent = k;
+    dt.title = k;
+    const dd = document.createElement('dd');
+    dd.textContent = v;
+    if (cls) dd.className = cls;
+    return [dt, dd];
+  }));
+}
+
+const dayKey = d => `${d.getFullYear()}-${d.getMonth() + 1}-${d.getDate()}`;
+const fmtDuration = min => (min >= 60 ? `${Math.floor(min / 60)}h ${min % 60}m` : `${min}m`);
+
+// Minutes and sessions per local day, plus current and longest streak (days with any focus).
+function focusDays() {
+  const perDay = new Map();
+  for (const r of state.reports) {
+    const k = dayKey(new Date(r.ts));
+    const d = perDay.get(k) ?? { minutes: 0, sessions: 0 };
+    d.minutes += r.minutes;
+    if (!r.aborted) d.sessions += 1;
+    perDay.set(k, d);
+  }
+  const today = new Date(); today.setHours(0, 0, 0, 0);
+  const shift = (d, n) => { const x = new Date(d); x.setDate(x.getDate() + n); return x; };
+
+  const last14 = [];
+  for (let i = 13; i >= 0; i--) {
+    const date = shift(today, -i);
+    last14.push({ date, ...(perDay.get(dayKey(date)) ?? { minutes: 0, sessions: 0 }) });
+  }
+
+  // current streak counts back from today (or yesterday, if nothing yet today)
+  let streak = 0;
+  let cursor = perDay.has(dayKey(today)) ? today : shift(today, -1);
+  while (perDay.has(dayKey(cursor))) { streak++; cursor = shift(cursor, -1); }
+
+  let longest = 0;
+  const keys = new Set(perDay.keys());
+  for (const r of state.reports) {
+    const start = new Date(r.ts); start.setHours(0, 0, 0, 0);
+    if (keys.has(dayKey(shift(start, -1)))) continue; // not the first day of a run
+    let n = 0, c = start;
+    while (keys.has(dayKey(c))) { n++; c = shift(c, 1); }
+    longest = Math.max(longest, n);
+  }
+  return { last14, streak, longest, perDay };
 }
 
 function renderReports() {
   const list = $('report-list');
   const totalMin = state.reports.reduce((s, r) => s + r.minutes, 0);
-  $('report-summary').textContent =
-    `${state.reports.length} reports filed · ${Math.floor(totalMin / 60)}h ${totalMin % 60}m off-world`;
+  $('report-summary').textContent = `${state.reports.length} reports filed · ${fmtDuration(totalMin)} off-world`;
+
+  const { last14, streak, longest } = focusDays();
+  const sessions = state.reports.filter(r => !r.aborted);
+  const best = Math.max(0, ...last14.map(d => d.minutes));
+  fillStats('stability-stats', [
+    ['Streak', `${streak} d`, streak ? 'warn' : ''],
+    ['Longest', `${longest} d`],
+    ['Active days', `${last14.filter(d => d.minutes).length}/14`],
+  ]);
+  fillStats('strength-stats', [
+    ['Total', fmtDuration(totalMin)],
+    ['Sessions', sessions.length],
+    ['Average', sessions.length ? fmtDuration(Math.round(sessions.reduce((a, r) => a + r.minutes, 0) / sessions.length)) : '—'],
+    ['Best day', fmtDuration(best)],
+  ]);
+  renderFocusChart(last14);
+
   list.replaceChildren(...state.reports.slice(0, 200).map(r => {
     const li = document.createElement('li');
     const title = document.createElement('div');
@@ -664,12 +844,99 @@ function renderReports() {
   }));
 }
 
+
+/* ================================================================
+ * Focus chart: minutes per day for the last 14 days (single series)
+ * ================================================================ */
+const CHART = { w: 600, h: 230, left: 40, right: 10, top: 14, bottom: 34 };
+
+function niceMax(v) {
+  for (const step of [30, 60, 90, 120, 180, 240, 360, 480, 600, 900]) if (v <= step) return step;
+  return Math.ceil(v / 300) * 300;
+}
+
+function renderFocusChart(days) {
+  const svg = $('focus-chart');
+  const desc = $('focus-chart-desc');
+  svg.replaceChildren(desc);
+  const { w, h, left, right, top, bottom } = CHART;
+  const target = state.settings.minutes;
+  const max = niceMax(Math.max(target, ...days.map(d => d.minutes)));
+  const plotH = h - top - bottom;
+  const y = v => top + plotH - (v / max) * plotH;
+  const band = (w - left - right) / days.length;
+
+  // recessive grid + y ticks
+  for (let i = 0; i <= 4; i++) {
+    const v = (max / 4) * i;
+    el('line', { class: i ? 'grid' : 'axis', x1: left, x2: w - right, y1: y(v), y2: y(v) }, svg);
+    el('text', { class: 'ytick', x: left - 6, y: y(v) }, svg).textContent = Math.round(v);
+  }
+
+  const todayKey = dayKey(new Date());
+  const tip = $('chart-tip');
+  const cols = days.map((d, i) => {
+    const g = el('g', { class: 'col' }, svg);
+    const x0 = left + i * band;
+    const bw = Math.min(26, band * 0.6);
+    const bx = x0 + (band - bw) / 2;
+    if (d.minutes > 0) {
+      // bar with 4px rounded top, square on the baseline
+      const yt = y(d.minutes), yb = y(0), r = Math.min(4, (yb - yt) / 2, bw / 2);
+      el('path', { class: 'bar', d: `M${bx} ${yb} V${yt + r} Q${bx} ${yt} ${bx + r} ${yt} H${bx + bw - r} Q${bx + bw} ${yt} ${bx + bw} ${yt + r} V${yb} Z` }, g);
+    }
+    el('rect', { class: 'xbox', x: x0 + 2, y: h - bottom + 8, width: band - 4, height: 18 }, g);
+    const label = el('text', { class: 'xtick' + (dayKey(d.date) === todayKey ? ' today' : ''), x: x0 + band / 2, y: h - bottom + 17 }, g);
+    label.textContent = d.date.getDate();
+    el('rect', { class: 'hit', x: x0, y: top, width: band, height: h - top }, g);
+    const text = `${d.date.toLocaleDateString(undefined, { weekday: 'short', day: 'numeric', month: 'short' })} · ${d.minutes} min · ${d.sessions} session${d.sessions === 1 ? '' : 's'}`;
+    const show = () => {
+      cols.forEach(c => c.classList.remove('active'));
+      g.classList.add('active');
+      const rect = svg.getBoundingClientRect();
+      const scale = rect.width / w;
+      tip.textContent = text;
+      tip.hidden = false;
+      tip.style.left = `${Math.min(Math.max((x0 + band / 2) * scale, 80), rect.width - 80)}px`;
+      tip.style.top = `${(d.minutes ? y(d.minutes) : y(0)) * scale - 6}px`;
+    };
+    g.addEventListener('pointerenter', show);
+    g.addEventListener('click', show);
+    g.addEventListener('pointerleave', e => { if (e.pointerType === 'mouse') { tip.hidden = true; g.classList.remove('active'); } });
+    return g;
+  });
+  tip.hidden = true;
+
+  // target line: one full session per day
+  el('line', { class: 'target', x1: left, x2: w - right, y1: y(target), y2: y(target) }, svg);
+  el('text', { class: 'target-label', x: w - right - 2, y: y(target) - 5 }, svg).textContent = `Target ${target} min`;
+
+  desc.textContent = `Bar chart of focus minutes per day for the last 14 days. Total ${days.reduce((a, d) => a + d.minutes, 0)} minutes.`;
+  const table = $('focus-table');
+  const head = document.createElement('tr');
+  ['Date', 'Minutes', 'Sessions'].forEach(t => { const th = document.createElement('th'); th.textContent = t; head.appendChild(th); });
+  table.replaceChildren(head, ...days.map(d => {
+    const tr = document.createElement('tr');
+    [d.date.toLocaleDateString(), d.minutes, d.sessions].forEach(v => { const td = document.createElement('td'); td.textContent = v; tr.appendChild(td); });
+    return tr;
+  }));
+}
+
 function renderRank() {
   const pts = points();
   const info = rankInfo(pts);
   $('rank-name').textContent = info.name;
   $('rank-points').textContent = pts;
   $('rank-big').textContent = info.name;
+  $('clearance').textContent = RANKS.findIndex(r => r[0] === info.name) + 1;
+  const total = state.reports.reduce((a, r) => a + r.minutes, 0);
+  fillStats('service-stats', [
+    ['Accomplished', state.missions.filter(m => m.done).length],
+    ['Sessions', state.reports.filter(r => !r.aborted).length],
+    ['Aborted', state.reports.filter(r => r.aborted).length],
+    ['Off-world', fmtDuration(total)],
+    ['Points', pts],
+  ]);
   if (info.next) {
     const pct = ((pts - info.floor) / (info.next.at - info.floor)) * 100;
     $('rank-progress').style.width = `${pct}%`;
@@ -767,11 +1034,21 @@ $('import-input').addEventListener('change', async e => {
 });
 
 // Keep the timer accurate when the phone wakes or the tab becomes visible again.
-document.addEventListener('visibilitychange', () => { if (!document.hidden) tick(); });
+document.addEventListener('visibilitychange', async () => {
+  if (document.hidden) return;
+  tick();
+  startChronometer();
+  // the browser drops the wake lock when the page is hidden; take it again
+  if (chronoEl.classList.contains('full') && 'wakeLock' in navigator) {
+    try { wakeLock = await navigator.wakeLock.request('screen'); } catch { /* optional */ }
+  }
+});
 
 /* ================================================================
  * Boot
  * ================================================================ */
+drawChronometer();
+renderChronometer();
 renderAll();
 gateStatus.textContent = 'Gate idle';
 timerDisplay.textContent = fmt(state.settings.minutes * 60000);
