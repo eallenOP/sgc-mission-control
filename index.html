@@ -56,7 +56,8 @@
         </div>
         <div class="button-row">
           <button id="dial-btn" class="primary">Dial the gate</button>
-          <button id="abort-btn" class="danger" hidden>Close wormhole</button>
+          <button id="close-btn" class="primary" hidden>Close wormhole</button>
+          <button id="abort-btn" class="danger" hidden>Abort mission</button>
         </div>
         <label class="toggle"><input id="sound-toggle" type="checkbox" checked> Sound</label>
       </div>
@@ -170,17 +171,50 @@
     <button data-view="rank"><span aria-hidden="true">★</span>Rank</button>
   </nav>
 
-  <dialog id="debrief-dialog">
-    <form method="dialog" id="debrief-form">
-      <h2>Wormhole disengaged</h2>
-      <p class="muted" id="debrief-sub"></p>
-      <label class="field">
-        <span>Mission report: what did you get done?</span>
-        <textarea id="debrief-text" rows="3" maxlength="500"></textarea>
-      </label>
-      <label class="toggle"><input id="debrief-complete" type="checkbox"> Mission accomplished (mark complete)</label>
-      <div class="button-row">
-        <button value="save" class="primary">File report</button>
+  <!-- Mission report (after-action report / failure report) -->
+  <dialog id="report-dialog" class="sys-alert notice report" aria-labelledby="report-title">
+    <form method="dialog" id="report-form">
+      <div class="alert-frame">
+        <div class="alert-head">
+          <span class="ladder" aria-hidden="true"></span>
+          <div class="alert-head-text">
+            <div class="alert-title" id="report-title">Mission report</div>
+            <div class="alert-sub" id="report-sub"></div>
+          </div>
+          <span class="ladder" aria-hidden="true"></span>
+        </div>
+        <div class="alert-bar">
+          <span id="report-bar">After-action report</span>
+          <span class="alert-icon" aria-hidden="true"><i></i><i></i><b></b></span>
+        </div>
+      </div>
+      <div class="alert-frame alert-body">
+        <dl class="report-facts" id="report-facts"></dl>
+        <div class="report-fields">
+          <label class="report-field" id="reason-field">
+            <span>Reason for failure</span>
+            <select id="report-reason">
+              <option value="">Select a reason…</option>
+              <option>Interrupted</option>
+              <option>Distracted</option>
+              <option>Blocked</option>
+              <option>Out of energy</option>
+              <option>Priorities changed</option>
+              <option>Other</option>
+            </select>
+          </label>
+          <label class="report-field">
+            <span id="report-text-label">Remarks: what did you get done?</span>
+            <textarea id="report-text" rows="3" maxlength="500"></textarea>
+          </label>
+          <label class="toggle report-toggle" id="complete-field"><input id="report-complete" type="checkbox"> Mission accomplished (mark complete)</label>
+          <p class="report-error" id="report-error" hidden></p>
+        </div>
+        <div class="alert-actions">
+          <button type="button" id="report-delete" class="alert-btn danger-btn" hidden>Delete</button>
+          <button type="button" id="report-cancel" class="alert-btn" hidden>Cancel</button>
+          <button type="submit" value="file" id="report-file" class="alert-btn ok">File report</button>
+        </div>
       </div>
     </form>
   </dialog>

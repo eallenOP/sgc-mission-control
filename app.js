@@ -10,8 +10,10 @@ const STORAGE_KEY = 'sgc-mc-v1';
 
 const defaultState = () => ({
   missions: [],   // {id, name, brief, priority, team, created, done, sessions, focusMin}
-  reports: [],    // {id, missionId, missionName, ts, minutes, text, completed, aborted}
-  active: null,   // {missionId, start, durationMs, address}
+  reports: [],    // {id, missionId, missionName, ts, minutes, plannedMin, overMin, text, completed, aborted (old reports only)}
+  active: null,   // {missionId, start, durationMs, address, alerted}
+  pending: null,  // a closed session whose report hasn't been filed yet
+  nextReportNo: 1,
   settings: { sound: true, minutes: 38 },
 });
 
@@ -111,6 +113,24 @@ function playKawoosh() {
   gain.gain.exponentialRampToValueAtTime(0.001, t + 1.5);
   src.connect(filter).connect(gain).connect(ctx.destination);
   src.start(t);
+}
+
+// Two-tone klaxon when the set time runs out.
+function playAlarm() {
+  const ctx = audio(); if (!ctx) return;
+  const t = ctx.currentTime;
+  for (let i = 0; i < 3; i++) {
+    const osc = ctx.createOscillator();
+    const gain = ctx.createGain();
+    osc.type = 'square';
+    osc.frequency.setValueAtTime(660, t + i * 0.6);
+    osc.frequency.setValueAtTime(520, t + i * 0.6 + 0.25);
+    gain.gain.setValueAtTime(0.0001, t + i * 0.6);
+    gain.gain.exponentialRampToValueAtTime(0.12, t + i * 0.6 + 0.02);
+    gain.gain.exponentialRampToValueAtTime(0.0001, t + i * 0.6 + 0.5);
+    osc.connect(gain).connect(ctx.destination);
+    osc.start(t + i * 0.6); osc.stop(t + i * 0.6 + 0.55);
+  }
 }
 
 function playShutdown() {
@@ -331,8 +351,8 @@ function renderSysStatus(mode) {
   const rows = [
     ['Power', '98.2%', ''],
     ['Generator', 'Nominal', ''],
-    ['Iris', mode === 'open' ? 'Open' : 'Closed', mode === 'open' ? 'warn' : ''],
-    ['Wormhole', { idle: 'Idle', dialling: 'Dialling', open: 'Active' }[mode], mode === 'idle' ? '' : 'warn'],
+    ['Iris', mode === 'open' || mode === 'overtime' ? 'Open' : 'Closed', mode === 'idle' ? '' : 'warn'],
+    ['Wormhole', { idle: 'Idle', dialling: 'Dialling', open: 'Active', overtime: 'Overtime' }[mode], mode === 'idle' ? '' : 'warn'],
   ];
   sysStatusEl.replaceChildren(...rows.map(([k, v, cls]) => {
     const li = document.createElement('li');
@@ -354,6 +374,7 @@ const $ = id => document.getElementById(id);
 const timerDisplay = $('timer-display');
 const gateStatus = $('gate-status');
 const dialBtn = $('dial-btn');
+const closeBtn = $('close-btn');
 const abortBtn = $('abort-btn');
 const dialMission = $('dial-mission');
 const dialMinutes = $('dial-minutes');
@@ -417,6 +438,7 @@ function startTicking() {
   showGateOpen(state.active.address);
   renderSysStatus('open');
   dialBtn.hidden = true;
+  closeBtn.hidden = false;
   abortBtn.hidden = false;
   dialMission.disabled = dialMinutes.disabled = true;
   const m = state.missions.find(x => x.id === state.active.missionId);
@@ -428,36 +450,70 @@ function startTicking() {
   startChronometer();
 }
 
+const fmtOver = ms => {
+  const s = Math.floor(ms / 1000);
+  return `+${String(Math.floor(s / 60)).padStart(2, '0')}:${String(s % 60).padStart(2, '0')}`;
+};
+
+// The wormhole stays open until the user closes it. Past the set time it shows overtime in red.
 function tick() {
-  if (!state.active) return;
-  const left = state.active.start + state.active.durationMs - Date.now();
-  timerDisplay.textContent = fmt(left);
-  document.title = `${fmt(left)} · Mission Control`;
-  if (left <= 0) closeWormhole(false);
+  const a = state.active;
+  if (!a) return;
+  const left = a.start + a.durationMs - Date.now();
+  const over = left < 0;
+  const text = over ? fmtOver(-left) : fmt(left);
+  timerDisplay.textContent = text;
+  document.title = `${text} · Mission Control`;
+  gate.classList.toggle('overtime', over);
+  if (over) {
+    gateStatus.textContent = 'Time elapsed · close wormhole';
+    renderSysStatus('overtime');
+    if (!a.alerted) {
+      a.alerted = true;
+      save();
+      playAlarm();
+    }
+  }
 }
 
-function closeWormhole(aborted) {
+// End the session. The report panel opens next; the pending session is saved first
+// so nothing is lost if the app is closed before the report is filed.
+function closeWormhole({ aborted = false } = {}) {
   if (!state.active) return;
   clearInterval(tickHandle);
   const active = state.active;
-  const elapsedMin = Math.round(Math.min(Date.now() - active.start, active.durationMs) / 60000);
+  const mission = state.missions.find(m => m.id === active.missionId);
+  const end = Date.now();
+  state.pending = {
+    missionId: mission?.id ?? null,
+    missionName: mission?.name ?? 'Free focus',
+    team: mission?.team ?? '',
+    priority: mission?.priority ?? 'routine',
+    start: active.start,
+    ts: end,
+    seconds: Math.round((end - active.start) / 1000),
+    plannedMin: Math.round(active.durationMs / 60000),
+    address: active.address,
+    aborted,
+  };
   state.active = null;
   save();
   playShutdown();
   resetGate();
+  gate.classList.remove('overtime');
   renderSysStatus('idle');
   setDestination(null, null, 0);
   $('dest-label').textContent = 'Destination: —';
   dialBtn.hidden = false;
   dialBtn.disabled = false;
-  abortBtn.hidden = true;
+  closeBtn.hidden = abortBtn.hidden = true;
   dialMission.disabled = dialMinutes.disabled = false;
   gateStatus.textContent = 'Gate idle';
   timerDisplay.textContent = fmt(state.settings.minutes * 60000);
   document.title = 'SGC Mission Control';
   renderChronometer();
   setChronoFull(false);
-  openDebrief(active, elapsedMin, aborted);
+  openReport({ draft: state.pending });
 }
 
 /* ================================================================
@@ -514,7 +570,6 @@ function drawChronometer() {
 }
 
 const pad = (n, w = 2) => String(n).padStart(w, '0');
-const WORMHOLE_LIMIT_MS = 38 * 60000;
 
 function renderChronometer() {
   const a = state.active;
@@ -525,8 +580,8 @@ function renderChronometer() {
   chrono.hours.textContent = Math.floor(sec / 3600);
   chrono.days.textContent = Math.floor(sec / 86400);
   chronoEl.classList.toggle('idle', !a);
-  // Red digits only once the wormhole has been open past the 38-minute limit.
-  chronoEl.classList.toggle('critical', !!a && ms >= WORMHOLE_LIMIT_MS);
+  // Red digits once the wormhole has been open longer than the time that was set.
+  chronoEl.classList.toggle('critical', !!a && ms >= a.durationMs);
   chrono.mode.textContent = a ? 'ACTIVE TIMER' : 'STANDBY';
   if (a) {
     const m = state.missions.find(x => x.id === a.missionId);
@@ -559,44 +614,125 @@ chronoEl.addEventListener('keydown', e => {
 });
 
 /* ================================================================
- * Debrief dialog
+ * Mission reports: after-action report, failure report, editing
  * ================================================================ */
-const debriefDialog = $('debrief-dialog');
-let pendingDebrief = null;
+const reportDialog = $('report-dialog');
+let reportCtx = null; // { draft } for a new report, or { report } when editing one
 
-function openDebrief(active, minutes, aborted) {
-  const mission = state.missions.find(m => m.id === active.missionId);
-  pendingDebrief = { active, minutes, aborted, mission };
-  $('debrief-sub').textContent =
-    `${aborted ? 'Wormhole closed early' : 'Session complete'} · ${minutes} min` +
-    (mission ? ` · ${mission.name}` : '');
-  $('debrief-text').value = '';
-  $('debrief-complete').checked = false;
-  $('debrief-complete').parentElement.hidden = !mission;
-  debriefDialog.showModal();
+const fmtSecs = sec => (sec < 60 ? `${sec}s` : fmtDuration(Math.round(sec / 60)));
+const fmtClock = sec => `${pad(Math.floor(sec / 60))}:${pad(sec % 60)}`;
+const reportSeconds = r => r.seconds ?? r.minutes * 60;   // older reports only stored minutes
+const overSeconds = r => Math.max(0, reportSeconds(r) - (r.plannedMin ?? Infinity) * 60);
+const reportNo = n => `MR-${String(n).padStart(4, '0')}`;
+
+function openReport({ draft, report }) {
+  reportCtx = { draft, report };
+  const r = report ?? draft;
+  const failed = r.aborted;
+  const editing = !!report;
+  const mission = state.missions.find(m => m.id === r.missionId);
+  const sec = reportSeconds(r);
+  const over = overSeconds(r);
+
+  reportDialog.classList.toggle('notice', !failed);
+  $('report-title').textContent = failed ? 'Mission failure report' : 'Mission report';
+  $('report-sub').textContent = `${editing && r.no ? reportNo(r.no) : 'New report'} · ${new Date(r.ts).toLocaleString()}`;
+  $('report-bar').textContent = failed ? 'Mission aborted · state reason'
+    : over > 0 ? 'After-action report · over time'
+    : r.plannedMin && sec < r.plannedMin * 60 ? 'After-action report · closed before time'
+    : 'After-action report · session complete';
+
+  const facts = [
+    ['Destination', r.missionName],
+    ['Team', r.team || 'Unassigned'],
+    ['Priority', (r.priority || 'routine').toUpperCase()],
+    ['Wormhole open', r.plannedMin ? `${fmtClock(sec)} of ${fmtClock(r.plannedMin * 60)} planned` : fmtSecs(sec)],
+  ];
+  if (over > 0) facts.push(['Overtime', `+${fmtClock(over)}`, 'over']);
+  if (r.address) facts.push(['Gate code', lockCode(r.address)]);
+  $('report-facts').replaceChildren(...facts.flatMap(([k, v, cls]) => {
+    const dt = document.createElement('dt'); dt.textContent = k;
+    const dd = document.createElement('dd'); dd.textContent = v; if (cls) dd.className = cls;
+    return [dt, dd];
+  }));
+
+  $('reason-field').hidden = !failed;
+  $('report-reason').value = r.reason ?? '';
+  $('report-text-label').textContent = failed ? 'What happened?' : 'Remarks: what did you get done?';
+  $('report-text').value = r.text ?? '';
+  $('complete-field').hidden = failed || !mission;
+  $('report-complete').checked = !!r.completed;
+  $('report-error').hidden = true;
+  $('report-delete').hidden = !editing;
+  $('report-cancel').hidden = !editing;
+  $('report-file').textContent = editing ? 'Save report' : 'File report';
+  reportDialog.showModal();
+  (failed ? $('report-reason') : $('report-text')).focus();
 }
 
-debriefDialog.addEventListener('close', () => {
-  if (!pendingDebrief) return;
-  const { minutes, aborted, mission } = pendingDebrief;
-  pendingDebrief = null;
-  const completed = !!mission && $('debrief-complete').checked;
-  state.reports.unshift({
-    id: uid(),
-    missionId: mission?.id ?? null,
-    missionName: mission?.name ?? 'Free focus',
-    ts: Date.now(),
-    minutes,
-    text: $('debrief-text').value.trim(),
-    completed,
-    aborted,
-  });
-  if (mission) {
-    mission.focusMin += minutes;
-    if (!aborted) mission.sessions += 1;
-    if (completed) mission.done = Date.now();
+// A new report must be filed: Escape doesn't throw it away. When editing, Escape cancels.
+reportDialog.addEventListener('cancel', e => { if (!reportCtx?.report) e.preventDefault(); });
+$('report-cancel').addEventListener('click', () => reportDialog.close());
+
+$('report-form').addEventListener('submit', e => {
+  const r = reportCtx.report ?? reportCtx.draft;
+  const reason = $('report-reason').value;
+  if (r.aborted && !reason) {
+    e.preventDefault();
+    $('report-error').textContent = 'A reason for failure is required.';
+    $('report-error').hidden = false;
+    $('report-reason').focus();
+    return;
   }
+  const fields = {
+    text: $('report-text').value.trim(),
+    reason: r.aborted ? reason : undefined,
+    completed: !r.aborted && !$('report-complete').hidden && $('report-complete').checked,
+  };
+  const mission = state.missions.find(m => m.id === r.missionId);
+  if (reportCtx.report) {
+    if (mission && fields.completed !== !!r.completed) mission.done = fields.completed ? Date.now() : null;
+    Object.assign(r, fields);
+  } else {
+    const minutes = Math.round(r.seconds / 60);
+    const report = {
+      id: uid(), no: state.nextReportNo++, ...r, minutes,
+      overMin: Math.round(overSeconds(r) / 60), ...fields,
+    };
+    state.reports.unshift(report);
+    state.pending = null;
+    if (mission) {
+      mission.focusMin += minutes;
+      if (!r.aborted) mission.sessions += 1;
+      if (fields.completed) mission.done = Date.now();
+    }
+  }
+  reportCtx = null;
   save();
+  renderAll();
+});
+
+$('report-delete').addEventListener('click', async () => {
+  const r = reportCtx.report;
+  const ok = await sysAlert({
+    title: 'Delete report',
+    sub: `${r.no ? reportNo(r.no) : 'Report'} · ${r.missionName}`,
+    bar: 'Record destruction authorisation',
+    meta: `Filed ${new Date(r.ts).toLocaleString()}\nRecord number ${errorNumber()}`,
+    message: 'This report will be permanently removed and its time and points taken off your service record.',
+    ok: 'Delete',
+    cancel: 'Keep report',
+  });
+  if (!ok) return;
+  state.reports = state.reports.filter(x => x !== r);
+  const mission = state.missions.find(m => m.id === r.missionId);
+  if (mission) {
+    mission.focusMin = Math.max(0, mission.focusMin - r.minutes);
+    if (!r.aborted) mission.sessions = Math.max(0, mission.sessions - 1);
+  }
+  reportCtx = null;
+  save();
+  reportDialog.close();
   renderAll();
 });
 
@@ -830,12 +966,23 @@ function renderReports() {
 
   list.replaceChildren(...state.reports.slice(0, 200).map(r => {
     const li = document.createElement('li');
+    li.className = 'report-item' + (r.aborted ? ' failed' : '');
+    li.tabIndex = 0;
+    li.setAttribute('role', 'button');
     const title = document.createElement('div');
     title.className = 'item-title';
-    title.textContent = r.missionName + (r.completed ? ' — accomplished' : '');
+    title.textContent = r.missionName;
+    if (r.aborted || r.completed) {
+      const tag = document.createElement('span');
+      tag.className = r.aborted ? 'item-tag' : '';
+      tag.textContent = r.aborted ? ` — aborted${r.reason ? `: ${r.reason}` : ''}` : ' — accomplished';
+      title.appendChild(tag);
+    }
     const meta = document.createElement('div');
     meta.className = 'item-meta';
-    meta.textContent = `${new Date(r.ts).toLocaleString()} · ${r.minutes} min${r.aborted ? ' · closed early' : ''}`;
+    const over = overSeconds(r);
+    meta.textContent = [r.no ? reportNo(r.no) : null, new Date(r.ts).toLocaleString(), fmtSecs(reportSeconds(r)),
+      over >= 60 ? `${Math.round(over / 60)} min over` : null].filter(Boolean).join(' · ');
     li.append(title, meta);
     if (r.text) {
       const p = document.createElement('p');
@@ -843,6 +990,9 @@ function renderReports() {
       p.textContent = r.text;
       li.appendChild(p);
     }
+    const open = () => openReport({ report: r });
+    li.addEventListener('click', open);
+    li.addEventListener('keydown', e => { if (e.key === 'Enter' || e.key === ' ') { e.preventDefault(); open(); } });
     return li;
   }));
 }
@@ -936,7 +1086,7 @@ function renderRank() {
   fillStats('service-stats', [
     ['Accomplished', state.missions.filter(m => m.done).length],
     ['Sessions', state.reports.filter(r => !r.aborted).length],
-    ['Aborted', state.reports.filter(r => r.aborted).length],
+    ['Overtime', fmtDuration(state.reports.reduce((a, r) => a + (r.overMin || 0), 0))],
     ['Off-world', fmtDuration(total)],
     ['Points', pts],
   ]);
@@ -967,17 +1117,18 @@ function showView(name) {
 document.querySelectorAll('.tabbar button').forEach(b => b.addEventListener('click', () => showView(b.dataset.view)));
 
 dialBtn.addEventListener('click', dial);
+closeBtn.addEventListener('click', () => closeWormhole());
 abortBtn.addEventListener('click', async () => {
   const ok = await sysAlert({
     title: 'Abort mission',
     sub: 'Manual wormhole disengage requested',
-    bar: 'Off-world team status: in progress',
-    meta: `Time remaining: ${timerDisplay.textContent}\nEvent number ${errorNumber()}`,
-    message: 'Closing the wormhole now ends this focus session early. Sessions closed early are logged but earn no points.',
-    ok: 'Close wormhole',
+    bar: 'Off-world team status: mission failed',
+    meta: `Wormhole open: ${fmtClock(Math.round((Date.now() - state.active.start) / 1000))}\nEvent number ${errorNumber()}`,
+    message: 'Aborting ends this session as a failed mission. You will be asked to report why. Failed missions earn no points.',
+    ok: 'Abort mission',
     cancel: 'Hold position',
   });
-  if (ok) closeWormhole(true);
+  if (ok && state.active) closeWormhole({ aborted: true });
 });
 
 const soundToggle = $('sound-toggle');
@@ -1014,7 +1165,7 @@ $('import-input').addEventListener('change', async e => {
       cancel: 'Abort transfer',
     });
     if (!ok) return;
-    state = { ...defaultState(), ...data, active: state.active };
+    state = { ...defaultState(), ...data, active: state.active, pending: state.pending };
     save();
     renderAll();
     await sysAlert({
@@ -1055,10 +1206,8 @@ renderChronometer();
 renderAll();
 gateStatus.textContent = 'Gate idle';
 timerDisplay.textContent = fmt(state.settings.minutes * 60000);
-if (state.active) {
-  if (Date.now() >= state.active.start + state.active.durationMs) closeWormhole(false);
-  else startTicking();
-}
+if (state.active) startTicking();
+else if (state.pending) openReport({ draft: state.pending });
 
 if ('serviceWorker' in navigator && location.protocol !== 'file:') {
   navigator.serviceWorker.register('sw.js').catch(() => {});
