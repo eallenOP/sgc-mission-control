@@ -244,6 +244,7 @@ dialog h2 { margin-top: 0; color: var(--red); text-shadow: 0 0 6px var(--red); }
   filter: drop-shadow(0 0 6px rgba(150,200,255,.45));
 }
 .chrono.idle #chrono-svg .digits { fill: #4f6f8f; filter: none; }
+.chrono.critical #chrono-svg .digits { fill: #e8322a; filter: drop-shadow(0 0 7px rgba(255,50,40,.55)); }
 #chrono-svg .field-label { fill: #a89f6a; font: 700 10px var(--mono); letter-spacing: 2px; text-anchor: end; dominant-baseline: central; }
 #chrono-svg .field { fill: #070d0b; stroke: #4f4a30; stroke-width: 1.5; }
 #chrono-svg .field-val { fill: #8fb6e0; font: 12px var(--mono); text-anchor: middle; dominant-baseline: central; }

@@ -514,6 +514,7 @@ function drawChronometer() {
 }
 
 const pad = (n, w = 2) => String(n).padStart(w, '0');
+const WORMHOLE_LIMIT_MS = 38 * 60000;
 
 function renderChronometer() {
   const a = state.active;
@@ -524,6 +525,9 @@ function renderChronometer() {
   chrono.hours.textContent = Math.floor(sec / 3600);
   chrono.days.textContent = Math.floor(sec / 86400);
   chronoEl.classList.toggle('idle', !a);
+  // Red digits: past the 38-minute wormhole limit, or in the session's final minute.
+  const left = a ? a.start + a.durationMs - Date.now() : Infinity;
+  chronoEl.classList.toggle('critical', !!a && (ms >= WORMHOLE_LIMIT_MS || left <= 60000));
   chrono.mode.textContent = a ? 'ACTIVE TIMER' : 'STANDBY';
   if (a) {
     const m = state.missions.find(x => x.id === a.missionId);
