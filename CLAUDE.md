@@ -2,6 +2,8 @@
 
 A focus timer and task tracker with a gate theme, built as a PWA. Hosted on GitHub Pages and used on desktop and phone.
 
+Planned work lives in `ROADMAP.md`. Read it at the start of a session, and update it when something ships or a new idea is agreed.
+
 ## Stack
 - Plain HTML/CSS/JavaScript with no build step and no dependencies. Keep it that way unless there's a strong reason.
 - `index.html` holds the markup for every view. `styles.css` styles them. `app.js` holds all the logic, split into sections by banner comments.
