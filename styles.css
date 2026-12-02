@@ -162,8 +162,9 @@ h3 { margin-top: 24px; }
 /* ---------- Controls ---------- */
 .controls { margin-top: 12px; }
 .dial-controls { display: flex; gap: 12px; }
-.field { display: flex; flex-direction: column; gap: 4px; flex: 1; font-size: .7rem; color: var(--muted); text-transform: uppercase; letter-spacing: .15em; }
+.field { display: flex; flex-direction: column; gap: 4px; flex: 1; min-width: 0; font-size: .7rem; color: var(--muted); text-transform: uppercase; letter-spacing: .15em; }
 .field.narrow { flex: 0 0 90px; }
+.field select { width: 100%; }
 
 input, select, textarea, button, .button-like {
   font: inherit; color: var(--text); background: #020b1c;

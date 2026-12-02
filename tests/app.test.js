@@ -17,7 +17,7 @@ test('every view loads without errors or sideways scrolling (phone and desktop)'
     const page = await env.open(baseState(), { phone });
     for (const view of ['dial', 'missions', 'reports', 'archive', 'rank']) {
       await page.click(`.tabbar [data-view=${view}]`);
-      const [scrollW, innerW] = await page.evaluate(() => [document.documentElement.scrollWidth, innerWidth]);
+      const [scrollW, innerW] = await page.evaluate(() => [document.documentElement.scrollWidth, Math.min(innerWidth, screen.width)]);
       assert.ok(scrollW <= innerW, `${view} overflows on ${phone ? 'phone' : 'desktop'}: ${scrollW} > ${innerW}`);
     }
     noErrors(page);
@@ -35,6 +35,17 @@ test('on a phone, form fields are at least 16px so iOS does not zoom in on focus
   await page.context().close();
 });
 
+test('on a phone, a long mission name does not stretch the mission picker past the screen', async () => {
+  const state = baseState();
+  state.missions.push({ ...state.missions[0], id: 'm2', name: 'Recalibrate long-range scanners' });
+  const page = await env.open(state);
+  // Compare with the phone's screen width: when the page overflows, the browser zooms out and innerWidth grows with it.
+  const [pageW, screenW] = await page.evaluate(() => [document.documentElement.scrollWidth, screen.width]);
+  assert.ok(pageW <= screenW, `page is ${pageW}px wide on a ${screenW}px screen`);
+  noErrors(page);
+  await page.context().close();
+});
+
 test('long mission names do not widen the page while dialling', async () => {
   const state = baseState();
   state.missions[0].name = 'An extremely long mission objective that keeps going and going for testing';
@@ -42,7 +53,7 @@ test('long mission names do not widen the page while dialling', async () => {
   await page.selectOption('#dial-mission', 'm1');
   await page.click('#dial-btn');
   await page.waitForSelector('#close-btn:not([hidden])');
-  const [scrollW, innerW] = await page.evaluate(() => [document.documentElement.scrollWidth, innerWidth]);
+  const [scrollW, innerW] = await page.evaluate(() => [document.documentElement.scrollWidth, Math.min(innerWidth, screen.width)]);
   assert.ok(scrollW <= innerW, `page overflows: ${scrollW} > ${innerW}`);
   noErrors(page);
   await page.context().close();
