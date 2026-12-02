@@ -25,6 +25,16 @@ test('every view loads without errors or sideways scrolling (phone and desktop)'
   }
 });
 
+test('on a phone, form fields are at least 16px so iOS does not zoom in on focus', async () => {
+  const page = await env.open(baseState());
+  const sizes = await page.evaluate(() => [...document.querySelectorAll('input:not([type=checkbox]):not([type=file]), select, textarea')]
+    .map(el => [el.id, parseFloat(getComputedStyle(el).fontSize)]));
+  assert.ok(sizes.length >= 6, 'found the form fields');
+  for (const [id, px] of sizes) assert.ok(px >= 16, `#${id} is ${px}px`);
+  noErrors(page);
+  await page.context().close();
+});
+
 test('long mission names do not widen the page while dialling', async () => {
   const state = baseState();
   state.missions[0].name = 'An extremely long mission objective that keeps going and going for testing';

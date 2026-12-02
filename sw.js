@@ -1,7 +1,7 @@
 // Offline support: cache the app shell, serve cached files first, refresh in the background.
 // Bump CACHE when you want every device to drop the old cache.
-const CACHE = 'mission-control-v8';
-const FILES = ['./', 'index.html', 'styles.css', 'app.js', 'archive-data.js', 'archive.js', 'manifest.webmanifest', 'icon.svg'];
+const CACHE = 'mission-control-v9';
+const FILES = ['./', 'index.html', 'styles.css', 'app.js', 'archive-data.js', 'archive.js', 'manifest.webmanifest', 'icon.svg', 'icon-180.png'];
 
 self.addEventListener('install', e => {
   e.waitUntil(caches.open(CACHE).then(c => c.addAll(FILES)).then(() => self.skipWaiting()));

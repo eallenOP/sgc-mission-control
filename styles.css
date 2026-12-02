@@ -35,6 +35,11 @@ html, body {
   color: var(--text);
   font: 15px/1.45 var(--mono);
   min-height: 100%;
+  -webkit-text-size-adjust: 100%;
+  text-size-adjust: 100%;
+  -webkit-tap-highlight-color: transparent;
+  touch-action: manipulation; /* no double-tap zoom */
+  overscroll-behavior: none;  /* no rubber-band bounce past the app edges */
 }
 /* faint CRT scanlines */
 body::before {
@@ -441,3 +446,11 @@ dialog h2 { margin-top: 0; color: var(--red); text-shadow: 0 0 6px var(--red); }
 @media (prefers-reduced-motion: reduce) {
   *, *::before, *::after { animation: none !important; transition: none !important; }
 }
+
+/* ---------- Native feel on touch screens ---------- */
+/* iOS zooms into any field under 16px when it gets focus, so keep fields at 16px on touch devices. */
+@media (pointer: coarse) {
+  input, select, textarea, .sys-alert select, .sys-alert textarea { font-size: 16px; }
+}
+/* Long-press on controls shouldn't select text or pop the callout menu like a web page would. */
+button, .button-like, .tabbar, .readout, .panel-label, #gate { -webkit-user-select: none; user-select: none; -webkit-touch-callout: none; }

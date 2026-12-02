@@ -27,6 +27,16 @@ test('no external network resources (privacy rule)', () => {
   }
 });
 
+test('iOS home-screen setup: full-screen meta tags and a PNG touch icon', () => {
+  const html = read('index.html');
+  assert.match(html, /<meta name="apple-mobile-web-app-capable" content="yes">/);
+  assert.match(html, /<meta name="apple-mobile-web-app-status-bar-style" content="black-translucent">/);
+  assert.match(html, /viewport-fit=cover/);
+  const icon = html.match(/<link rel="apple-touch-icon" href="([^"]+)">/)[1];
+  assert.match(icon, /\.png$/, 'iOS ignores SVG touch icons');
+  assert.ok(fs.existsSync(path.join(ROOT, icon)), `${icon} exists`);
+});
+
 test('user text is never written with innerHTML', () => {
   for (const f of ['app.js', 'archive.js']) assert.doesNotMatch(read(f), /\.innerHTML\s*=/, f);
 });

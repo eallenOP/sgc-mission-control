@@ -17,6 +17,13 @@ Move items to "Shipped" when they go live, and add new ideas as they come up.
 - Spoken-style call-outs while dialling ("Chevron one encoded…", "Chevron seven locked!").
 - An "unscheduled off-world activation" alarm for overtime or aborts.
 
+### iPhone home-screen app feel
+**Status: built on branch `claude/funny-edison-jtgsit`, waiting for `/ship`.** iOS full-screen meta tags with a
+translucent status bar, a PNG home-screen icon (iOS ignores SVG), 16px form fields on touch screens so iOS stops
+zooming in, and no double-tap zoom, bounce scrolling or long-press text selection on controls.
+After shipping, delete the old home-screen icon and add it again, because iOS reads these settings only when the
+icon is added.
+
 ## Housekeeping
 - Run `/simplify` and split `app.js` (about 1,200 lines) into smaller files once features settle. The Archive already
   lives in its own `archive.js`, which shows the pattern.
