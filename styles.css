@@ -55,7 +55,14 @@ body { padding-bottom: calc(72px + env(safe-area-inset-bottom)); }
   padding: calc(10px + env(safe-area-inset-top)) 16px 10px;
   border-bottom: 1px solid var(--line);
   box-shadow: 0 1px 12px rgba(31,111,209,.35);
-  background: linear-gradient(#041330, var(--bg));
+  /* the strip behind the phone's status bar stays plain background; the header's glow starts below it */
+  background: linear-gradient(var(--bg) env(safe-area-inset-top), #041330 env(safe-area-inset-top), var(--bg));
+}
+/* A solid strip behind the iPhone status bar, so the app scrolls under plain background instead of under the
+ * clock and battery, and iOS has nothing to blur there. It has no height where there is no status bar. */
+.topbar::before {
+  content: ""; position: fixed; top: 0; left: 0; right: 0; height: env(safe-area-inset-top, 0px);
+  background: var(--bg); z-index: 65; pointer-events: none;
 }
 .brand { display: flex; gap: 12px; align-items: center; max-width: 1000px; margin: 0 auto; }
 .brand-mark { width: 34px; height: 34px; fill: none; stroke: var(--cyan); stroke-width: 2; filter: drop-shadow(0 0 4px var(--cyan)); }

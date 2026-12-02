@@ -46,6 +46,29 @@ test('on a phone, a long mission name does not stretch the mission picker past t
   await page.context().close();
 });
 
+test('a solid strip sits behind the iPhone status bar, above the scrolling page', async () => {
+  const page = await env.open(baseState());
+  // Chromium has no status bar (safe-area-inset-top is 0), so fake a 47px one the way an iPhone reports it.
+  await page.addStyleTag({ content: '.topbar::before { height: 47px; }' });
+  await page.evaluate(() => scrollTo(0, 300));
+  const strip = await page.evaluate(() => {
+    const cs = getComputedStyle(document.querySelector('.topbar'), '::before');
+    return { position: cs.position, top: cs.top, bg: cs.backgroundColor, z: Number(cs.zIndex), taps: cs.pointerEvents,
+      page: getComputedStyle(document.body).backgroundColor, tabbarZ: Number(getComputedStyle(document.querySelector('.tabbar')).zIndex) };
+  });
+  assert.equal(strip.position, 'fixed');
+  assert.equal(strip.top, '0px');
+  assert.equal(strip.bg, strip.page, 'strip is the plain page background');
+  assert.ok(strip.z > strip.tabbarZ, 'strip covers content scrolling up under it');
+  assert.equal(strip.taps, 'none');
+  // With no status bar (desktop and browsers), the strip has no height.
+  const desktop = await env.open(baseState(), { phone: false });
+  assert.equal(await desktop.evaluate(() => getComputedStyle(document.querySelector('.topbar'), '::before').height), '0px');
+  noErrors(page);
+  await page.context().close();
+  await desktop.context().close();
+});
+
 test('long mission names do not widen the page while dialling', async () => {
   const state = baseState();
   state.missions[0].name = 'An extremely long mission objective that keeps going and going for testing';
